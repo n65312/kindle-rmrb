@@ -1,3 +1,4 @@
+import os
 import re
 import time
 
@@ -48,10 +49,13 @@ class PeopleDaily(BasicNewsRecipe):
     def _record_counts(self, feeds):
         """Write per-feed article counts for the workflow's health check.
 
-        Best effort only: a failure here must never break the conversion.
+        Calibre runs recipes from a temporary working directory, so the output
+        path is anchored to GITHUB_WORKSPACE. Best effort only: a failure here
+        must never break the conversion.
         """
+        base = os.environ.get('GITHUB_WORKSPACE') or os.getcwd()
         try:
-            with open('article_stats.txt', 'a', encoding='utf-8') as fh:
+            with open(os.path.join(base, 'article_stats.txt'), 'a', encoding='utf-8') as fh:
                 for feed in feeds:
                     fh.write(f'{self.title}\t{feed.title}\t{len(feed.articles)}\n')
         except OSError:
