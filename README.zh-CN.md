@@ -4,7 +4,7 @@
 
 # Kindle 人民日报投递
 
-利用 GitHub Actions 定时运行 Calibre，将《人民日报》和《每日资讯合集》投递到 Kindle 邮箱。默认包含两个中文 Recipe；每日资讯合集聚合阮一峰的网络日志、经济日报与量子位三个来源。
+利用 GitHub Actions 定时运行 Calibre，将《人民日报》和《阮一峰的网络日志》投递到 Kindle 邮箱。默认包含两个中文 Recipe：人民日报每天更新，聚合人民日报、经济日报与量子位；阮一峰周刊每周五更新。
 
 > 本项目基于 bookfere.com 的 [Calibre News Delivery](https://bookfere.com/post/1107.html) 模板修改，遵循 GPL-3.0 许可。
 
@@ -30,11 +30,16 @@
 |SIZE|否|附件大小上限，单位 MB（默认 25）|25|
 |DAYS|否|构建产物保留天数（默认 90）|90|
 
-4) 在 "__[Actions](../../actions)__" 页面点击 [ __Kindle RMB News Delivery__ > __Run workflow__ ] 测试，会投递《人民日报》和《每日资讯合集》两本电子书。
+4) 在 "__[Actions](../../actions)__" 页面点击 [ __Kindle RMB News Delivery__ > __Run workflow__ ] 测试。`target` 选择 `all` 会构建两个 Recipe，也可只选其中一个单独测试。
 
 ## 定时任务
 
-默认每天 UTC 22:30（北京时间 06:30）执行。定时配置位于：
+工作流配置了两个定时：
+
+* 每天 UTC 22:30（北京时间 06:30）：人民日报、经济日报、量子位。
+* 每周五 UTC 01:00（北京时间 09:00）：阮一峰的网络日志。
+
+定时配置位于：
 
 ```
 /.github/workflows/calibre-news.yml
@@ -46,7 +51,7 @@ cron 表达式使用 UTC 时间；例如希望每天北京时间 06:00 投递，
 
 放在仓库根目录的自定义 Recipe（`*.recipe`）会被自动处理。使用 Calibre 内置 Recipe 时，将标题（Recipe 文件中的 `Title` 属性）逐行写入 __[recipe_list.txt](recipe_list.txt)__。
 
-封面图片放在 "__covers__" 目录，样式文件放在 "__styles__" 目录，文件名需与 Recipe 标题或文件名一致。注意 `generate_cover.py` 每次运行都会重新生成带当天日期的 `covers/people_daily.png` 和 `covers/daily_digest.png`；样式文件可能被 Send to Kindle 服务忽略。建议先在本地测试 Recipe 再上传。
+封面图片放在 "__covers__" 目录，样式文件放在 "__styles__" 目录，文件名需与 Recipe 标题或文件名一致。注意 `generate_cover.py` 每次运行都会重新生成带当天日期的 `covers/people_daily.png` 和 `covers/ruanyifeng.png`；样式文件可能被 Send to Kindle 服务忽略。建议先在本地测试 Recipe 再上传。
 
 ## 存储
 

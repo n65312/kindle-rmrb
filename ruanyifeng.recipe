@@ -1,0 +1,27 @@
+import time
+
+from calibre.web.feeds.news import BasicNewsRecipe
+
+
+class RuanyifengWeekly(BasicNewsRecipe):
+    title = '阮一峰的网络日志'
+    language = 'zh'
+    timefmt = ' [%Y年%m月%d日]'
+    oldest_article = 30
+    max_articles_per_feed = 1
+    publication_type = 'blog'
+    no_stylesheets = True
+    compress_news_images = True
+    compress_news_images_max_size = 120
+
+    feeds = [('阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/atom.xml')]
+
+    def parse_feeds(self):
+        feeds = super().parse_feeds()
+        for feed in feeds:
+            for article in feed.articles:
+                # Article.formatted_date is hardcoded in Calibre and ignores
+                # timefmt, so format it explicitly for the article list.
+                article.formatted_date = time.strftime(
+                    self.timefmt, article.localtime.timetuple())
+        return feeds

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the dated People's Daily Kindle cover.
+"""Generate dated Kindle covers for People's Daily and Ruanyifeng Weekly.
 
-Run in GitHub Actions before Calibre conversion. The title artwork is embedded
-as a base64 PNG so no extra binary asset needs to be uploaded.
+Run in GitHub Actions before Calibre conversion. The People's Daily title
+artwork is embedded as a base64 PNG so no extra binary asset needs to be
+uploaded; the weekly cover is drawn entirely from text and shapes.
 """
 from __future__ import annotations
 
@@ -163,7 +164,7 @@ def lunar_text(d: datetime) -> str:
     return f"{gan_zhi_year(d.year)}{zodiac}年{cn_month(lunar.month, lunar.isLeapMonth)}{cn_day(lunar.day)}"
 
 
-def generate_digest_cover(now: datetime) -> str:
+def generate_ruanyifeng_cover(now: datetime) -> str:
     img = Image.new("RGBA", (W, H), RED_TOP + (255,))
     draw = ImageDraw.Draw(img)
     for y in range(H):
@@ -177,41 +178,24 @@ def generate_digest_cover(now: datetime) -> str:
     draw.rectangle((24, 24, W - 24, H - 24), outline=GOLD, width=3)
     draw.rectangle((32, 32, W - 32, H - 32), outline=GOLD, width=1)
 
-    # Date block above the masthead, with generous spacing and a small ornament.
-    center_text(draw, f"{now.year}年{now.month}月{now.day}日  {week_cn(now.weekday())}",
-                f(SANS, 38), 70, GOLD)
-    draw.line((180, 132, 420, 132), fill=GOLD, width=1)
-    draw.polygon([(300, 126), (306, 132), (300, 138), (294, 132)], fill=GOLD)
-    center_text(draw, lunar_text(now), f(SERIF, 36), 148, CREAM)
+    # Date block, matching the People's Daily cover layout.
+    center_text(draw, f"{now.year}年{now.month}月", f(SANS, 52), 70, GOLD)
+    center_text(draw, str(now.day), f(DAY_FONT, 165), 140, CREAM)
+    center_text(draw, week_cn(now.weekday()), f(SANS, 42), 325, GOLD)
+    center_text(draw, lunar_text(now), f(SERIF, 40), 395, CREAM)
+    draw.line((80, 480, W - 80, 480), fill=GOLD, width=2)
 
-    center_text(draw, "每日资讯合集", f(BOLD, 62), 230, CREAM)
-    draw.line((90, 310, 510, 310), fill=GOLD, width=3)
-    letter_spaced(draw, "DAILY DIGEST", f(SERIF_BOLD, 26), 330, 8, GOLD)
-
-    sources = [
-        ("01", "阮一峰的网络日志", "科技博客 · 科技爱好者周刊"),
-        ("02", "经济日报", "财经政策 · 宏观经济"),
-        ("03", "量子位", "AI 前沿 · 产品动态"),
-    ]
-    y = 400
-    for num, name, desc in sources:
-        draw.rectangle((62, y + 4, 92, y + 34), outline=GOLD, width=2)
-        nf = f(SERIF_BOLD, 18)
-        nb = draw.textbbox((0, 0), num, font=nf)
-        nw = nb[2] - nb[0]
-        draw.text((62 + (30 - nw) / 2 - nb[0], y + 7), num, font=nf, fill=GOLD)
-        draw.text((110, y), name, font=f(BOLD, 34), fill=CREAM)
-        draw.text((110, y + 40), desc, font=f(SANS, 18), fill=GOLD)
-        draw.line((62, y + 76, 538, y + 76), fill=(120, 90, 70), width=1)
-        y += 120
-
-    draw.line((80, 800, 520, 800), fill=GOLD, width=2)
-    letter_spaced(draw, "3 SOURCES  /  1 DAILY READ", f(SERIF_BOLD, 16), 815, 5, GOLD)
-    center_text(draw, "Kindle 阅读版", f(SANS, 16), 845, GOLD)
+    # Weekly masthead: same red-and-gold newspaper style, different publication.
+    center_text(draw, "阮一峰的网络日志", f(BOLD, 56), 545, CREAM)
+    draw.line((90, 625, 510, 625), fill=GOLD, width=3)
+    center_text(draw, "科技爱好者周刊", f(SERIF, 38), 660, GOLD)
+    letter_spaced(draw, "RUANYIFENG.COM", f(SERIF_BOLD, 26), 735, 8, GOLD)
+    draw.line((150, 800, 450, 800), fill=GOLD, width=1)
+    center_text(draw, "每周五更新 · Kindle 阅读版", f(SANS, 18), 825, GOLD)
 
     out_dir = "covers"
     os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "daily_digest.png")
+    out_path = os.path.join(out_dir, "ruanyifeng.png")
     img.convert("RGB").save(out_path, "PNG", optimize=True)
     return out_path
 
@@ -258,8 +242,8 @@ def main() -> None:
     img.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Cover generated for {now:%Y-%m-%d}: {out_path}")
 
-    digest_path = generate_digest_cover(now)
-    print(f"Digest cover generated for {now:%Y-%m-%d}: {digest_path}")
+    weekly_path = generate_ruanyifeng_cover(now)
+    print(f"Weekly cover generated for {now:%Y-%m-%d}: {weekly_path}")
 
 
 if __name__ == "__main__":

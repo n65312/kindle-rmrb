@@ -4,7 +4,7 @@ __English__ · [简体中文](README.zh-CN.md)
 
 # Kindle RMB News Delivery
 
-Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipes are included by default: 人民日报 (People's Daily) and 每日资讯合集 (Daily Digest). The digest aggregates 阮一峰的网络日志, 经济日报 and 量子位.
+Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipes are included by default: 人民日报 (daily, aggregating 人民日报, 经济日报 and 量子位) and 阮一峰的网络日志 (Ruanyifeng's weekly digest, published on Fridays).
 
 > Based on the [Calibre News Delivery](https://bookfere.com/post/1107.html) template by bookfere.com, distributed under GPL-3.0.
 
@@ -31,11 +31,16 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 |SIZE|No|Attachment size limit (default is 25MB)|25|
 |DAYS|No|Ebooks retention period (default is 90 days)|90|
 
-5) Navigate to "__[Actions](../../actions)__" and click [ __Kindle RMB News Delivery__ > __Run workflow__ ] to test. Two ebooks — 人民日报 and 每日资讯合集 — will be delivered.
+5) Navigate to "__[Actions](../../actions)__" and click [ __Kindle RMB News Delivery__ > __Run workflow__ ] to test. Choose the target: `all` builds both recipes, or select a single recipe to test it in isolation.
 
 ## Schedule
 
-The default delivery is scheduled at 22:30 UTC daily (06:30 Beijing time). You can change it in the workflow file:
+Two schedules are configured in the workflow file:
+
+* Daily at 22:30 UTC (06:30 Beijing time): 人民日报, 经济日报 and 量子位.
+* Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
+
+You can change them here:
 
 ```
 /.github/workflows/calibre-news.yml
@@ -49,7 +54,7 @@ You can also trigger the delivery manually on the "__[Actions](../../actions)__"
 
 Custom recipes (`*.recipe`) placed in the repository root are processed automatically. For Calibre built-in recipes, add their titles (found in the `Title` attribute of the recipe file) to __[recipe_list.txt](recipe_list.txt)__, one title per line.
 
-A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe title or filename. Note that `generate_cover.py` regenerates `covers/people_daily.png` and `covers/daily_digest.png` with the current date on every run, and the style may be ignored by the Send to Kindle service.
+A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe title or filename. Note that `generate_cover.py` regenerates `covers/people_daily.png` and `covers/ruanyifeng.png` with the current date on every run, and the style may be ignored by the Send to Kindle service.
 
 Test recipes locally before uploading them to avoid failed conversions.
 

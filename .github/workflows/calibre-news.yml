@@ -3,8 +3,21 @@ run-name: 'Kindle RMB News Delivery: ${{ github.ref_name }}'
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Build target'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - people_daily
+          - ruanyifeng
   schedule:
+    # Daily at 06:30 Beijing time: People's Daily + Economic Daily + QbitAI.
     - cron: '30 22 * * *'
+    # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
+    - cron: '0 1 * * 5'
   # push:
   #   branches: ['master']
 
@@ -19,6 +32,8 @@ jobs:
       output: converted_ebooks
       publisher: kindle-rmrb
       author: Kindle RMB News Delivery
+      target: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.event.schedule == '0 1 * * 5' && 'ruanyifeng' || 'people_daily') }}
+      CALIBRE_OVERRIDE_LANG: zh_CN
       relay: ${{ secrets.SMTP }}
       port: ${{ secrets.PORT }}
       encrypt: ${{ secrets.ENCRYPT }}
@@ -73,7 +88,8 @@ jobs:
             local key=$(echo "$name" | md5sum | cut -d ' ' -f 1)
             recipe_paths[$key]="$recipe_path"
           }
-          if [ -f 'recipe_list.txt' ]; then
+          echo "Build target: $target"
+          if [ "$target" = 'all' ] && [ -f 'recipe_list.txt' ]; then
             while read recipe_path || [ -n "$recipe_path" ]; do
               if [ ! -n "$recipe_path" ]; then continue; fi
               title="${recipe_path%.recipe}"
@@ -87,9 +103,17 @@ jobs:
               add_recipe
             done < recipe_list.txt
           fi
-          while read -d '' recipe_path; do
+          if [ "$target" = 'all' ]; then
+            while read -d '' recipe_path; do
+              add_recipe
+            done < <(find . -maxdepth 1 -type f -name '*.recipe' -print0)
+          else
+            recipe_path="${target}.recipe"
+            if [ ! -f "$recipe_path" ]; then
+              echo "Recipe \"$recipe_path\" does not exist"; exit 1
+            fi
             add_recipe
-          done < <(find . -maxdepth 1 -type f -name '*.recipe' -print0)
+          fi
           for key in ${!recipe_paths[@]}; do
             recipe_path="${recipe_paths[$key]}"
             echo "Recipe path: $recipe_path"
