@@ -1,4 +1,9 @@
+import os
+import re
+import time
+
 from calibre.web.feeds.news import BasicNewsRecipe
+
 
 class PeopleDaily(BasicNewsRecipe):
     title = '人民日报'
@@ -7,3 +12,34 @@ class PeopleDaily(BasicNewsRecipe):
     oldest_article = 1
     max_articles_per_feed = 120
     feeds = [('人民日报', 'https://feedx.net/rss/people.xml')]
+
+    def parse_feeds(self):
+        feeds = super().parse_feeds()
+        for feed in feeds:
+            for article in feed.articles:
+                # Article.formatted_date is hardcoded in Calibre and ignores
+                # timefmt, so format it explicitly for the article list.
+                article.formatted_date = time.strftime(
+                    self.timefmt, article.localtime.timetuple())
+        return feeds
+
+    def create_opf(self, feeds, dir=None):
+        super().create_opf(feeds, dir)
+        # Calibre always puts its generated index.html first in the spine.
+        # Remove that entry so the book starts at the feed/article content.
+        opf_path = os.path.join(dir or self.output_dir, 'index.opf')
+        with open(opf_path, 'rb') as f:
+            data = f.read().decode('utf-8')
+        match = re.search(
+            r'<item\b[^>]*\bid="([^"]+)"[^>]*\bhref="index\.html"', data)
+        if match is None:
+            match = re.search(
+                r'<item\b[^>]*\bhref="index\.html"[^>]*\bid="([^"]+)"', data)
+        if match is not None:
+            item_id = re.escape(match.group(1))
+            patched = re.sub(
+                r'<itemref\b[^>]*\bidref="%s"[^>]*/>' % item_id,
+                '', data, count=1)
+            if patched != data:
+                with open(opf_path, 'wb') as f:
+                    f.write(patched.encode('utf-8'))
