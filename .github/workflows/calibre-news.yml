@@ -179,6 +179,43 @@ jobs:
           name: kindle-rmrb
           path: ${{ env.output }}
           retention-days: ${{ secrets.DAYS || 90 }}
+      - name: Check source article counts
+        # The ebook is still delivered when a single source dies, so watch the
+        # counts separately. Thresholds are deliberately low: they only catch a
+        # source returning almost nothing, not a normal quiet day. QbitAI and
+        # Ruanyifeng are not checked because their publishing cadence is
+        # irregular (weekly digest keeps exactly one article).
+        if: ${{ success() }}
+        env:
+          ALERT_TO: ${{ secrets.ALERT_TO || secrets.FROM }}
+        run: |
+          if [ ! -f article_stats.txt ]; then
+            echo "article_stats.txt not written; skipping source check."
+            exit 0
+          fi
+          echo "Recorded counts (book, source, articles):"
+          cat article_stats.txt
+          flagged=""
+          while IFS=$'\t' read -r book source count; do
+            case "$count" in ''|*[!0-9]*) continue ;; esac
+            if [ "$source" = "人民日报" ] && [ "$count" -lt 5 ]; then
+              flagged="${flagged}人民日报仅 ${count} 篇；"
+            fi
+            if [ "$source" = "经济日报" ] && [ "$count" -lt 3 ]; then
+              flagged="${flagged}经济日报仅 ${count} 篇；"
+            fi
+          done < article_stats.txt
+          if [ -z "$flagged" ]; then
+            echo "Article counts look normal."
+            exit 0
+          fi
+          echo "::warning::Source looks empty: $flagged"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body=$(printf '检测到订阅源文章数异常：%s\n\n时间：%s\n运行记录：%s\n\n电子书已照常发送，但该来源内容可能缺失，请检查订阅源是否仍可用。' \
+            "$flagged" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$run_url")
+          calibre-smtp -r "$relay" --port="$port" -e "${encrypt^^}" \
+            -u "$from" -p "$secret" -s "【告警】订阅源文章数异常" \
+            "$from" "$ALERT_TO" "$body" || echo "Alert delivery itself failed"
       - name: Keep scheduled workflow alive
         # GitHub disables scheduled workflows in public repositories after 60
         # days without a commit on the default branch. Refresh a timestamp file
@@ -209,3 +246,16 @@ jobs:
           git add "$keepalive"
           git commit -m "chore: keep scheduled workflow active"
           git push
+      - name: Send failure alert
+        # secrets.TO is the Kindle address, which only accepts Amazon-relayed
+        # documents, so alerts go back to the sending account instead.
+        if: ${{ failure() }}
+        env:
+          ALERT_TO: ${{ secrets.ALERT_TO || secrets.FROM }}
+        run: |
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body=$(printf 'Kindle 投递任务失败。\n\n目标：%s\n时间：%s\n运行记录：%s\n\n常见原因：RSS 源失效、SMTP 授权码过期、邮箱当天配额用尽。' \
+            "$target" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$run_url")
+          calibre-smtp -r "$relay" --port="$port" -e "${encrypt^^}" \
+            -u "$from" -p "$secret" -s "【告警】Kindle 投递失败" \
+            "$from" "$ALERT_TO" "$body" || echo "Alert delivery itself failed"

@@ -5,6 +5,7 @@ Thumbs.db
 *.azw3
 converted_ebooks/
 temp_recipe_list.txt
+article_stats.txt
 __pycache__/
 *.py[cod]
 .venv/

@@ -28,4 +28,17 @@ class RuanyifengWeekly(BasicNewsRecipe):
                 # timefmt, so format it explicitly for the article list.
                 article.formatted_date = time.strftime(
                     self.timefmt, article.localtime.timetuple())
+        self._record_counts(feeds)
         return feeds
+
+    def _record_counts(self, feeds):
+        """Write per-feed article counts for the workflow's health check.
+
+        Best effort only: a failure here must never break the conversion.
+        """
+        try:
+            with open('article_stats.txt', 'a', encoding='utf-8') as fh:
+                for feed in feeds:
+                    fh.write(f'{self.title}\t{feed.title}\t{len(feed.articles)}\n')
+        except OSError:
+            pass
