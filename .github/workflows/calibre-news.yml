@@ -58,6 +58,12 @@ jobs:
       - name: Retrieving Recipe
         if: ${{ success() }}
         uses: actions/checkout@v5
+      - name: Generate dated cover
+        if: ${{ success() }}
+        run: |
+          sudo apt-get install -y fonts-noto-cjk
+          pip install Pillow lunardate
+          python generate_cover.py
       - name: Checking Recipe
         if: ${{ success() }}
         run: |
