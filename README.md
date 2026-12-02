@@ -4,7 +4,7 @@ __English__ · [简体中文](README.zh-CN.md)
 
 # Kindle RMB News Delivery
 
-Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipes are included by default: 人民日报 (People's Daily) and 每日资讯合集 (Daily Digest).
+Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipes are included by default: 人民日报 (People's Daily) and 每日资讯合集 (Daily Digest). The digest aggregates 阮一峰的网络日志, 经济日报 and 量子位.
 
 > Based on the [Calibre News Delivery](https://bookfere.com/post/1107.html) template by bookfere.com, distributed under GPL-3.0.
 

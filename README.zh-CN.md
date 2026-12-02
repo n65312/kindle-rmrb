@@ -4,7 +4,7 @@
 
 # Kindle 人民日报投递
 
-利用 GitHub Actions 定时运行 Calibre，将《人民日报》和《每日资讯合集》投递到 Kindle 邮箱。默认包含两个中文 Recipe。
+利用 GitHub Actions 定时运行 Calibre，将《人民日报》和《每日资讯合集》投递到 Kindle 邮箱。默认包含两个中文 Recipe；每日资讯合集聚合阮一峰的网络日志、经济日报与量子位三个来源。
 
 > 本项目基于 bookfere.com 的 [Calibre News Delivery](https://bookfere.com/post/1107.html) 模板修改，遵循 GPL-3.0 许可。
 

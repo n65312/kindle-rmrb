@@ -189,13 +189,11 @@ def generate_digest_cover(now: datetime) -> str:
     letter_spaced(draw, "DAILY DIGEST", f(SERIF_BOLD, 26), 330, 8, GOLD)
 
     sources = [
-        ("01", "阮一峰的网络日志", "技术博客 · 科技爱好者周刊"),
+        ("01", "阮一峰的网络日志", "科技博客 · 科技爱好者周刊"),
         ("02", "经济日报", "财经政策 · 宏观经济"),
-        ("03", "机器之心", "AI 前沿 · 论文解读"),
-        ("04", "量子位", "AI 前沿 · 产品动态"),
-        ("05", "IT之家", "科技资讯 · 数码硬件"),
+        ("03", "量子位", "AI 前沿 · 产品动态"),
     ]
-    y = 395
+    y = 400
     for num, name, desc in sources:
         draw.rectangle((62, y + 4, 92, y + 34), outline=GOLD, width=2)
         nf = f(SERIF_BOLD, 18)
@@ -205,11 +203,11 @@ def generate_digest_cover(now: datetime) -> str:
         draw.text((110, y), name, font=f(BOLD, 34), fill=CREAM)
         draw.text((110, y + 40), desc, font=f(SANS, 18), fill=GOLD)
         draw.line((62, y + 76, 538, y + 76), fill=(120, 90, 70), width=1)
-        y += 84
+        y += 120
 
-    draw.line((80, 835, 520, 835), fill=GOLD, width=2)
-    letter_spaced(draw, "5 SOURCES  /  1 DAILY READ", f(SERIF_BOLD, 16), 850, 5, GOLD)
-    center_text(draw, "Kindle 阅读版", f(SANS, 16), 882, GOLD)
+    draw.line((80, 800, 520, 800), fill=GOLD, width=2)
+    letter_spaced(draw, "3 SOURCES  /  1 DAILY READ", f(SERIF_BOLD, 16), 815, 5, GOLD)
+    center_text(draw, "Kindle 阅读版", f(SANS, 16), 845, GOLD)
 
     out_dir = "covers"
     os.makedirs(out_dir, exist_ok=True)

@@ -9,11 +9,12 @@ class DailyDigest(BasicNewsRecipe):
     timefmt = ' [%Y年%m月%d日]'
     publication_type = 'newspaper'
     remove_empty_feeds = True
+    no_stylesheets = True
+    compress_news_images = True
+    compress_news_images_max_size = 120
 
     feeds = [
         ('阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/atom.xml'),
         ('经济日报', 'https://feedx.net/rss/jingjiribao.xml'),
-        ('机器之心', 'https://www.jiqizhixin.com/rss'),
         ('量子位', 'https://www.qbitai.com/feed'),
-        ('IT之家', 'https://www.ithome.com/rss'),
     ]

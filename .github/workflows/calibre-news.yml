@@ -135,9 +135,11 @@ jobs:
           while read -d '' ebook_path; do
             filename="$(basename "$ebook_path")"
             title="${filename%.*}"
-            file_size=$(du -m "$ebook_path" | cut -f 1)
-            if [ $file_size -ge $size ]; then
-              echo "Size exceeds the limitation: $filename (${file_size}MB)"
+            file_size_bytes=$(stat -c%s "$ebook_path")
+            limit_bytes=$((size * 1024 * 1024))
+            if [ "$file_size_bytes" -ge "$limit_bytes" ]; then
+              file_size_mb=$(awk -v bytes="$file_size_bytes" 'BEGIN {printf "%.1f", bytes/1048576}')
+              echo "Size exceeds the limitation: $filename (${file_size_mb}MB)"
               continue
             fi
             echo "Sending: \"$filename\""
