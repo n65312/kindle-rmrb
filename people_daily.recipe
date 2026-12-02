@@ -3,6 +3,7 @@ from calibre.web.feeds.news import BasicNewsRecipe
 class PeopleDaily(BasicNewsRecipe):
     title = '人民日报'
     language = 'zh'
+    timefmt = ' [%Y年%m月%d日]'
     oldest_article = 1
     max_articles_per_feed = 120
     feeds = [('人民日报', 'https://feedx.net/rss/people.xml')]
