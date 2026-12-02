@@ -1,0 +1,19 @@
+from calibre.web.feeds.news import BasicNewsRecipe
+
+
+class DailyDigest(BasicNewsRecipe):
+    title = '每日资讯合集'
+    language = 'zh'
+    oldest_article = 1
+    max_articles_per_feed = 25
+    timefmt = ' [%Y年%m月%d日]'
+    publication_type = 'newspaper'
+    remove_empty_feeds = True
+
+    feeds = [
+        ('阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/atom.xml'),
+        ('经济日报', 'https://feedx.net/rss/jingjiribao.xml'),
+        ('机器之心', 'https://www.jiqizhixin.com/rss'),
+        ('量子位', 'https://www.qbitai.com/feed'),
+        ('IT之家', 'https://www.ithome.com/rss'),
+    ]
