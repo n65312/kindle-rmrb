@@ -124,6 +124,7 @@ def letter_spaced(draw: ImageDraw.ImageDraw, text: str, font, y: int, spacing: i
 
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
+ZODIACS = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
 CN_MONTHS = ["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
 
 
@@ -158,7 +159,63 @@ def lunar_text(d: datetime) -> str:
         lunar = LunarDate.from_solar_date(d.year, d.month, d.day)
     except AttributeError:
         lunar = LunarDate.fromSolarDate(d.year, d.month, d.day)
-    return f"{gan_zhi_year(d.year)}年{cn_month(lunar.month, lunar.isLeapMonth)}{cn_day(lunar.day)}"
+    zodiac = ZODIACS[(d.year - 4) % 12]
+    return f"{gan_zhi_year(d.year)}{zodiac}年{cn_month(lunar.month, lunar.isLeapMonth)}{cn_day(lunar.day)}"
+
+
+def generate_digest_cover(now: datetime) -> str:
+    img = Image.new("RGBA", (W, H), RED_TOP + (255,))
+    draw = ImageDraw.Draw(img)
+    for y in range(H):
+        t = y / (H - 1)
+        draw.line((0, y, W, y), fill=(
+            int(RED_TOP[0] + (RED_BOTTOM[0] - RED_TOP[0]) * t),
+            int(RED_TOP[1] + (RED_BOTTOM[1] - RED_TOP[1]) * t),
+            int(RED_TOP[2] + (RED_BOTTOM[2] - RED_TOP[2]) * t),
+            255,
+        ))
+    draw.rectangle((24, 24, W - 24, H - 24), outline=GOLD, width=3)
+    draw.rectangle((32, 32, W - 32, H - 32), outline=GOLD, width=1)
+
+    # Date block above the masthead, with generous spacing and a small ornament.
+    center_text(draw, f"{now.year}年{now.month}月{now.day}日  {week_cn(now.weekday())}",
+                f(SANS, 38), 70, GOLD)
+    draw.line((180, 132, 420, 132), fill=GOLD, width=1)
+    draw.polygon([(300, 126), (306, 132), (300, 138), (294, 132)], fill=GOLD)
+    center_text(draw, lunar_text(now), f(SERIF, 36), 148, CREAM)
+
+    center_text(draw, "每日资讯合集", f(BOLD, 62), 230, CREAM)
+    draw.line((90, 310, 510, 310), fill=GOLD, width=3)
+    letter_spaced(draw, "DAILY DIGEST", f(SERIF_BOLD, 26), 330, 8, GOLD)
+
+    sources = [
+        ("01", "阮一峰的网络日志", "技术博客 · 科技爱好者周刊"),
+        ("02", "经济日报", "财经政策 · 宏观经济"),
+        ("03", "机器之心", "AI 前沿 · 论文解读"),
+        ("04", "量子位", "AI 前沿 · 产品动态"),
+        ("05", "IT之家", "科技资讯 · 数码硬件"),
+    ]
+    y = 395
+    for num, name, desc in sources:
+        draw.rectangle((62, y + 4, 92, y + 34), outline=GOLD, width=2)
+        nf = f(SERIF_BOLD, 18)
+        nb = draw.textbbox((0, 0), num, font=nf)
+        nw = nb[2] - nb[0]
+        draw.text((62 + (30 - nw) / 2 - nb[0], y + 7), num, font=nf, fill=GOLD)
+        draw.text((110, y), name, font=f(BOLD, 34), fill=CREAM)
+        draw.text((110, y + 40), desc, font=f(SANS, 18), fill=GOLD)
+        draw.line((62, y + 76, 538, y + 76), fill=(120, 90, 70), width=1)
+        y += 84
+
+    draw.line((80, 835, 520, 835), fill=GOLD, width=2)
+    letter_spaced(draw, "5 SOURCES  /  1 DAILY READ", f(SERIF_BOLD, 16), 850, 5, GOLD)
+    center_text(draw, "Kindle 阅读版", f(SANS, 16), 882, GOLD)
+
+    out_dir = "covers"
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "daily_digest.png")
+    img.convert("RGB").save(out_path, "PNG", optimize=True)
+    return out_path
 
 
 def main() -> None:
@@ -202,6 +259,9 @@ def main() -> None:
     out_path = os.path.join(out_dir, "people_daily.png")
     img.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Cover generated for {now:%Y-%m-%d}: {out_path}")
+
+    digest_path = generate_digest_cover(now)
+    print(f"Digest cover generated for {now:%Y-%m-%d}: {digest_path}")
 
 
 if __name__ == "__main__":

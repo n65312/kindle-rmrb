@@ -1,5 +1,5 @@
-name: Calibre News Delivery
-run-name: 'Calibre News Delivery: ${{ github.ref_name }}'
+name: Kindle RMB News Delivery
+run-name: 'Kindle RMB News Delivery: ${{ github.ref_name }}'
 
 on:
   workflow_dispatch:
@@ -17,8 +17,8 @@ jobs:
     environment: calibre-news
     env:
       output: converted_ebooks
-      publisher: bookfere.com
-      author: Calibre News Delivery
+      publisher: kindle-rmrb
+      author: Kindle RMB News Delivery
       relay: ${{ secrets.SMTP }}
       port: ${{ secrets.PORT }}
       encrypt: ${{ secrets.ENCRYPT }}
@@ -150,6 +150,6 @@ jobs:
         if: ${{ success() }}
         uses: actions/upload-artifact@v6
         with:
-          name: Calibre-News-Delivery
+          name: kindle-rmrb
           path: ${{ env.output }}
           retention-days: ${{ secrets.DAYS || 90 }}
