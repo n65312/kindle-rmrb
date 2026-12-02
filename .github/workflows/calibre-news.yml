@@ -22,7 +22,7 @@ on:
   #   branches: ['master']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   worker:
@@ -179,3 +179,33 @@ jobs:
           name: kindle-rmrb
           path: ${{ env.output }}
           retention-days: ${{ secrets.DAYS || 90 }}
+      - name: Keep scheduled workflow alive
+        # GitHub disables scheduled workflows in public repositories after 60
+        # days without a commit on the default branch. Refresh a timestamp file
+        # at day 50, leaving ten daily runs to retry if the push fails.
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event.inputs.target == 'all') }}
+        env:
+          KEEPALIVE_DAYS: 50
+        run: |
+          keepalive=".github/keepalive.txt"
+          now=$(date -u +%s)
+          last=0
+          if [ -f "$keepalive" ]; then
+            last=$(date -u -d "$(cat "$keepalive")" +%s 2>/dev/null || echo 0)
+          fi
+          if [ "$last" -eq 0 ]; then
+            echo "No keepalive timestamp yet; creating one."
+          else
+            days=$(( (now - last) / 86400 ))
+            echo "Days since last keepalive commit: $days (threshold: ${KEEPALIVE_DAYS})"
+            if [ "$days" -lt "$KEEPALIVE_DAYS" ]; then
+              echo "Keepalive not needed yet."
+              exit 0
+            fi
+          fi
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > "$keepalive"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$keepalive"
+          git commit -m "chore: keep scheduled workflow active"
+          git push

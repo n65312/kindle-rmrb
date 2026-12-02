@@ -12,7 +12,11 @@ class RuanyifengWeekly(BasicNewsRecipe):
     publication_type = 'blog'
     no_stylesheets = True
     compress_news_images = True
-    compress_news_images_max_size = 120
+    compress_news_images_max_size = 60
+    # Shrink oversized images before re-encoding. With the default output profile
+    # Calibre keeps this value instead of overriding it with the device screen.
+    scale_news_images = (1000, 1000)
+    scale_news_images_to_device = False
 
     feeds = [('阮一峰的网络日志', 'https://www.ruanyifeng.com/blog/atom.xml')]
 

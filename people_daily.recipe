@@ -13,7 +13,11 @@ class PeopleDaily(BasicNewsRecipe):
     publication_type = 'newspaper'
     no_stylesheets = True
     compress_news_images = True
-    compress_news_images_max_size = 120
+    compress_news_images_max_size = 45
+    # Shrink oversized images before re-encoding. With the default output profile
+    # Calibre keeps this value instead of overriding it with the device screen.
+    scale_news_images = (800, 800)
+    scale_news_images_to_device = False
 
     feeds = [
         ('人民日报', 'https://feedx.net/rss/people.xml'),

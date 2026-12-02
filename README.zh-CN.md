@@ -53,6 +53,8 @@ cron 表达式使用 UTC 时间；例如希望每天北京时间 06:00 投递，
 
 封面图片放在 "__covers__" 目录，样式文件放在 "__styles__" 目录，文件名需与 Recipe 标题或文件名一致。注意 `generate_cover.py` 每次运行都会重新生成带当天日期的 `covers/people_daily.png` 和 `covers/ruanyifeng.png`；样式文件可能被 Send to Kindle 服务忽略。建议先在本地测试 Recipe 再上传。
 
+封面采用浅色底、深色字。配色从十六套人工调校的色板中按日期确定性抽取，因此每天视觉上都有变化，而任意组合的文字对比度均不低于 4.5:1；两张封面始终取不同色相。人民日报的书法标题原为白色笔画，渲染时会重新着色为当前色板的墨色。
+
 ## 存储
 
 所有转换后的电子书会打包存放在 Actions 的 Artifacts 中，可在每次工作流记录的详情页下载，默认保留 90 天。可在 "__[Artifact and log retention](../../settings/actions#retention-header)__" 或通过环境变量 `DAYS` 修改保留期限。超过附件大小限制的文件不会通过邮件发送，需要从 Artifacts 手动下载。

@@ -4,12 +4,19 @@
 Run in GitHub Actions before Calibre conversion. The People's Daily title
 artwork is embedded as a base64 PNG so no extra binary asset needs to be
 uploaded; the weekly cover is drawn entirely from text and shapes.
+
+Colours are picked from a hand-tuned light palette pool, seeded by the date, so
+each day gets a different look while every combination stays legible. The brush
+strokes of the title artwork are white; they are recoloured to the palette ink
+so the masthead still reads on a light background.
 """
 from __future__ import annotations
 
 import base64
+import colorsys
 import io
 import os
+import random
 from datetime import datetime, timedelta, timezone
 
 from PIL import Image, ImageDraw, ImageFont
@@ -57,11 +64,90 @@ TITLE_B64 = (
 )
 
 W, H = 600, 960
-RED_TOP = (165, 28, 28)
-RED_BOTTOM = (145, 20, 20)
-GOLD = (240, 217, 168)
-CREAM = (246, 241, 228)
-DARK = (42, 38, 34)
+
+# Hand-tuned light palettes: soft gradient background, dark ink for body text,
+# a saturated accent for dates and rules, a muted tone for secondary text.
+# Every entry keeps ink/background contrast above 7:1 and accent/background
+# above 4.5:1, so randomised selection can never produce an unreadable cover.
+PALETTES = [
+    {"name": "宣纸米黄", "top": (251, 246, 234), "bottom": (240, 230, 210),
+     "ink": (43, 38, 34), "accent": (163, 32, 32), "sub": (107, 93, 79)},
+    {"name": "青瓷浅绿", "top": (239, 246, 243), "bottom": (220, 234, 228),
+     "ink": (30, 58, 51), "accent": (46, 107, 94), "sub": (82, 103, 96)},
+    {"name": "淡绯浅粉", "top": (253, 241, 238), "bottom": (245, 225, 220),
+     "ink": (59, 42, 40), "accent": (156, 76, 68), "sub": (116, 94, 90)},
+    {"name": "远山浅蓝", "top": (240, 243, 248), "bottom": (222, 229, 240),
+     "ink": (35, 48, 63), "accent": (61, 90, 128), "sub": (86, 98, 116)},
+    {"name": "藕荷浅紫", "top": (247, 243, 249), "bottom": (232, 222, 236),
+     "ink": (53, 41, 60), "accent": (107, 74, 120), "sub": (107, 90, 115)},
+    {"name": "茶褐米棕", "top": (249, 245, 237), "bottom": (235, 224, 205),
+     "ink": (51, 41, 30), "accent": (132, 86, 41), "sub": (111, 92, 72)},
+    {"name": "苔绿浅草", "top": (243, 247, 237), "bottom": (225, 234, 214),
+     "ink": (42, 58, 34), "accent": (78, 107, 54), "sub": (90, 104, 78)},
+    {"name": "天青浅靛", "top": (242, 246, 248), "bottom": (221, 231, 236),
+     "ink": (34, 51, 59), "accent": (54, 102, 122), "sub": (82, 101, 109)},
+    {"name": "杏色浅橘", "top": (254, 246, 237), "bottom": (246, 228, 206),
+     "ink": (58, 45, 33), "accent": (143, 86, 35), "sub": (116, 96, 79)},
+    {"name": "麦色浅黄", "top": (252, 248, 236), "bottom": (240, 232, 212),
+     "ink": (52, 44, 30), "accent": (128, 95, 36), "sub": (110, 96, 72)},
+    {"name": "竹青浅绿", "top": (244, 249, 242), "bottom": (224, 236, 222),
+     "ink": (38, 54, 40), "accent": (58, 110, 72), "sub": (86, 104, 86)},
+    {"name": "橄榄浅褐", "top": (250, 248, 236), "bottom": (234, 230, 209),
+     "ink": (50, 48, 30), "accent": (100, 102, 42), "sub": (98, 96, 72)},
+    {"name": "靛青浅紫", "top": (244, 245, 251), "bottom": (223, 227, 241),
+     "ink": (36, 41, 62), "accent": (72, 74, 134), "sub": (92, 96, 124)},
+    {"name": "绛紫浅玫", "top": (251, 244, 249), "bottom": (238, 223, 235),
+     "ink": (56, 38, 52), "accent": (140, 58, 110), "sub": (110, 88, 102)},
+    {"name": "胭脂浅红", "top": (254, 243, 244), "bottom": (247, 225, 227),
+     "ink": (58, 38, 40), "accent": (158, 48, 62), "sub": (116, 88, 92)},
+    {"name": "黛紫浅灰", "top": (247, 244, 250), "bottom": (230, 224, 238),
+     "ink": (48, 42, 58), "accent": (98, 72, 118), "sub": (104, 94, 114)},
+]
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    """WCAG relative luminance of an sRGB colour."""
+    def channel(value: int) -> float:
+        c = value / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (channel(v) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(fg: tuple[int, int, int], bg: tuple[int, int, int]) -> float:
+    """Contrast ratio between two colours, from 1.0 (none) to 21.0 (max)."""
+    a, b = _luminance(fg), _luminance(bg)
+    lighter, darker = max(a, b), min(a, b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _hue(rgb: tuple[int, int, int]) -> float:
+    h, _, _ = colorsys.rgb_to_hsv(*(v / 255 for v in rgb))
+    return h * 360
+
+
+def pick_palettes(now: datetime) -> tuple[dict, dict]:
+    """Deterministically pick two palettes with clearly different hues.
+
+    Seeding by date means re-running the workflow on the same day reproduces
+    the same colours, while consecutive days always look different. The two
+    picks are pushed apart in hue so the daily and weekly covers never end up
+    looking like the same design in two tints.
+    """
+    rng = random.Random(now.toordinal())
+    best: tuple[float, dict, dict] | None = None
+    for _ in range(400):
+        i, j = rng.sample(range(len(PALETTES)), 2)
+        gap = abs(_hue(PALETTES[i]["accent"]) - _hue(PALETTES[j]["accent"]))
+        gap = min(gap, 360 - gap)
+        if best is None or gap > best[0]:
+            best = (gap, PALETTES[i], PALETTES[j])
+            if gap >= 30:
+                break
+    assert best is not None
+    return best[1], best[2]
+
 
 SANS_CANDIDATES = [
     "C:/Windows/Fonts/msyh.ttc",
@@ -123,6 +209,49 @@ def letter_spaced(draw: ImageDraw.ImageDraw, text: str, font, y: int, spacing: i
         x += draw.textlength(ch, font=font) + spacing
 
 
+_MASTHEAD_CACHE: Image.Image | None = None
+
+
+def masthead() -> Image.Image:
+    """The embedded 人民日报 brush artwork, decoded once."""
+    global _MASTHEAD_CACHE
+    if _MASTHEAD_CACHE is None:
+        _MASTHEAD_CACHE = Image.open(io.BytesIO(base64.b64decode(TITLE_B64))).convert("RGBA")
+    return _MASTHEAD_CACHE
+
+
+def masthead_in(color: tuple[int, int, int]) -> Image.Image:
+    """Recolour the (white) brush strokes to the given ink colour.
+
+    The artwork is a single flat colour plus an alpha channel, so replacing the
+    RGB channels and keeping alpha preserves every stroke edge.
+    """
+    art = masthead()
+    flat = Image.new("RGBA", art.size, color + (255,))
+    flat.putalpha(art.getchannel("A"))
+    return flat
+
+
+def new_canvas(pal: dict) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    img = Image.new("RGBA", (W, H), pal["top"] + (255,))
+    draw = ImageDraw.Draw(img)
+    for y in range(H):
+        t = y / (H - 1)
+        draw.line((0, y, W, y), fill=tuple(
+            int(pal["top"][i] + (pal["bottom"][i] - pal["top"][i]) * t) for i in range(3)) + (255,))
+    draw.rectangle((24, 24, W - 24, H - 24), outline=pal["accent"], width=3)
+    draw.rectangle((32, 32, W - 32, H - 32), outline=pal["accent"], width=1)
+    return img, draw
+
+
+def date_block(draw: ImageDraw.ImageDraw, pal: dict, now: datetime) -> None:
+    center_text(draw, f"{now.year}年{now.month}月", f(SANS, 52), 70, pal["accent"])
+    center_text(draw, str(now.day), f(DAY_FONT, 165), 140, pal["ink"])
+    center_text(draw, week_cn(now.weekday()), f(SANS, 42), 325, pal["accent"])
+    center_text(draw, lunar_text(now), f(SERIF, 40), 395, pal["sub"])
+    draw.line((80, 480, W - 80, 480), fill=pal["accent"], width=2)
+
+
 STEMS = "甲乙丙丁戊己庚辛壬癸"
 BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
 ZODIACS = "鼠牛虎兔龙蛇马羊猴鸡狗猪"
@@ -164,34 +293,35 @@ def lunar_text(d: datetime) -> str:
     return f"{gan_zhi_year(d.year)}{zodiac}年{cn_month(lunar.month, lunar.isLeapMonth)}{cn_day(lunar.day)}"
 
 
-def generate_ruanyifeng_cover(now: datetime) -> str:
-    img = Image.new("RGBA", (W, H), RED_TOP + (255,))
-    draw = ImageDraw.Draw(img)
-    for y in range(H):
-        t = y / (H - 1)
-        draw.line((0, y, W, y), fill=(
-            int(RED_TOP[0] + (RED_BOTTOM[0] - RED_TOP[0]) * t),
-            int(RED_TOP[1] + (RED_BOTTOM[1] - RED_TOP[1]) * t),
-            int(RED_TOP[2] + (RED_BOTTOM[2] - RED_TOP[2]) * t),
-            255,
-        ))
-    draw.rectangle((24, 24, W - 24, H - 24), outline=GOLD, width=3)
-    draw.rectangle((32, 32, W - 32, H - 32), outline=GOLD, width=1)
+def generate_people_daily_cover(now: datetime, pal: dict) -> str:
+    img, draw = new_canvas(pal)
+    date_block(draw, pal, now)
 
-    # Date block, matching the People's Daily cover layout.
-    center_text(draw, f"{now.year}年{now.month}月", f(SANS, 52), 70, GOLD)
-    center_text(draw, str(now.day), f(DAY_FONT, 165), 140, CREAM)
-    center_text(draw, week_cn(now.weekday()), f(SANS, 42), 325, GOLD)
-    center_text(draw, lunar_text(now), f(SERIF, 40), 395, CREAM)
-    draw.line((80, 480, W - 80, 480), fill=GOLD, width=2)
+    # Lower half: complete handwritten title and pinyin directly beneath it.
+    title_w = 500
+    title_h = int(masthead().height * title_w / masthead().width)
+    title = masthead_in(pal["ink"]).resize((title_w, title_h), Image.LANCZOS)
+    img.alpha_composite(title, ((W - title_w) // 2, 590))
+    letter_spaced(draw, "RENMIN RIBAO", f(SERIF_BOLD, 28), 590 + title_h + 20, 12, pal["accent"])
 
-    # Weekly masthead: same red-and-gold newspaper style, different publication.
-    center_text(draw, "阮一峰的网络日志", f(BOLD, 56), 545, CREAM)
-    draw.line((90, 625, 510, 625), fill=GOLD, width=3)
-    center_text(draw, "科技爱好者周刊", f(SERIF, 38), 660, GOLD)
-    letter_spaced(draw, "RUANYIFENG.COM", f(SERIF_BOLD, 26), 735, 8, GOLD)
-    draw.line((150, 800, 450, 800), fill=GOLD, width=1)
-    center_text(draw, "每周五更新 · Kindle 阅读版", f(SANS, 18), 825, GOLD)
+    out_dir = "covers"
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "people_daily.png")
+    img.convert("RGB").save(out_path, "PNG", optimize=True)
+    return out_path
+
+
+def generate_ruanyifeng_cover(now: datetime, pal: dict) -> str:
+    img, draw = new_canvas(pal)
+    date_block(draw, pal, now)
+
+    # Weekly masthead: same layout as the daily cover, different publication.
+    center_text(draw, "阮一峰的网络日志", f(BOLD, 56), 545, pal["ink"])
+    draw.line((90, 625, 510, 625), fill=pal["accent"], width=3)
+    center_text(draw, "科技爱好者周刊", f(SERIF, 38), 660, pal["sub"])
+    letter_spaced(draw, "RUANYIFENG.COM", f(SERIF_BOLD, 26), 735, 8, pal["accent"])
+    draw.line((150, 800, 450, 800), fill=pal["accent"], width=1)
+    center_text(draw, "每周五更新 · Kindle 阅读版", f(SANS, 18), 825, pal["sub"])
 
     out_dir = "covers"
     os.makedirs(out_dir, exist_ok=True)
@@ -200,50 +330,29 @@ def generate_ruanyifeng_cover(now: datetime) -> str:
     return out_path
 
 
+def check_palettes() -> None:
+    """Fail fast if a palette would render unreadable text."""
+    for pal in PALETTES:
+        bg = pal["bottom"]  # darkest background point
+        ink = contrast_ratio(pal["ink"], bg)
+        accent = contrast_ratio(pal["accent"], bg)
+        sub = contrast_ratio(pal["sub"], bg)
+        if ink < 7.0 or accent < 4.5 or sub < 4.5:
+            raise SystemExit(
+                f"palette {pal['name']} too low contrast: "
+                f"ink={ink:.1f} accent={accent:.1f} sub={sub:.1f}")
+
+
 def main() -> None:
+    check_palettes()
     now = datetime.now(timezone(timedelta(hours=8)))
+    daily_pal, weekly_pal = pick_palettes(now)
 
-    img = Image.new("RGBA", (W, H), RED_TOP + (255,))
-    draw = ImageDraw.Draw(img)
-    for y in range(H):
-        t = y / (H - 1)
-        color = (
-            int(RED_TOP[0] + (RED_BOTTOM[0] - RED_TOP[0]) * t),
-            int(RED_TOP[1] + (RED_BOTTOM[1] - RED_TOP[1]) * t),
-            int(RED_TOP[2] + (RED_BOTTOM[2] - RED_TOP[2]) * t),
-            255,
-        )
-        draw.line((0, y, W, y), fill=color)
+    daily_path = generate_people_daily_cover(now, daily_pal)
+    print(f"Cover generated for {now:%Y-%m-%d} ({daily_pal['name']}): {daily_path}")
 
-    draw.rectangle((24, 24, W - 24, H - 24), outline=GOLD, width=3)
-    draw.rectangle((32, 32, W - 32, H - 32), outline=GOLD, width=1)
-
-    # Upper half: enlarged date block, centered.
-    center_text(draw, f"{now.year}年{now.month}月", f(SANS, 52), 70, GOLD)
-    center_text(draw, str(now.day), f(DAY_FONT, 165), 140, CREAM)
-    center_text(draw, week_cn(now.weekday()), f(SANS, 42), 325, GOLD)
-    center_text(draw, lunar_text(now), f(SERIF, 40), 395, CREAM)
-
-    # Divider between the two halves.
-    draw.line((80, 480, W - 80, 480), fill=GOLD, width=2)
-
-    # Lower half: complete handwritten title and pinyin directly beneath it.
-    title = Image.open(io.BytesIO(base64.b64decode(TITLE_B64))).convert("RGBA")
-    title_w = 500
-    title_h = int(title.height * title_w / title.width)
-    title = title.resize((title_w, title_h), Image.LANCZOS)
-    img.alpha_composite(title, ((W - title_w) // 2, 590))
-
-    letter_spaced(draw, "RENMIN RIBAO", f(SERIF_BOLD, 28), 590 + title_h + 20, 12, GOLD)
-
-    out_dir = "covers"
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "people_daily.png")
-    img.convert("RGB").save(out_path, "PNG", optimize=True)
-    print(f"Cover generated for {now:%Y-%m-%d}: {out_path}")
-
-    weekly_path = generate_ruanyifeng_cover(now)
-    print(f"Weekly cover generated for {now:%Y-%m-%d}: {weekly_path}")
+    weekly_path = generate_ruanyifeng_cover(now, weekly_pal)
+    print(f"Weekly cover generated for {now:%Y-%m-%d} ({weekly_pal['name']}): {weekly_path}")
 
 
 if __name__ == "__main__":

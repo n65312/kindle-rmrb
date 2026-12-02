@@ -54,7 +54,9 @@ You can also trigger the delivery manually on the "__[Actions](../../actions)__"
 
 Custom recipes (`*.recipe`) placed in the repository root are processed automatically. For Calibre built-in recipes, add their titles (found in the `Title` attribute of the recipe file) to __[recipe_list.txt](recipe_list.txt)__, one title per line.
 
-A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe title or filename. Note that `generate_cover.py` regenerates `covers/people_daily.png` and `covers/ruanyifeng.png` with the current date on every run, and the style may be ignored by the Send to Kindle service.
+A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe title or filename. Note that `generate_cover.py` regenerates `covers/people_daily.png` and `covers/ruanyifeng.png` with the current date on every run; the style may be ignored by the Send to Kindle service.
+
+Covers use a light background with dark ink text. The colour pair is chosen from sixteen hand-tuned palettes, seeded by the date, so each day looks different while every combination keeps a contrast ratio above 4.5:1. The two covers are always picked from different hues. The People's Daily brush masthead is stored as white strokes and recoloured to the palette ink at render time.
 
 Test recipes locally before uploading them to avoid failed conversions.
 
