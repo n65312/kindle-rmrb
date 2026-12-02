@@ -1,3 +1,12 @@
 .DS_Store
+Thumbs.db
 *.epub
+*.mobi
+*.azw3
+converted_ebooks/
+temp_recipe_list.txt
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 .workbuddy/
