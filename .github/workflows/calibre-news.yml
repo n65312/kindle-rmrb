@@ -13,9 +13,22 @@ on:
           - all
           - people_daily
           - ruanyifeng
+      force:
+        description: 'Resend even if today''s edition was already delivered'
+        required: false
+        default: false
+        type: boolean
   schedule:
     # Daily at 06:30 Beijing time: People's Daily + Economic Daily + QbitAI.
     - cron: '30 22 * * *'
+    # Backstop #1 at 07:30 Beijing time. GitHub drops scheduled events from time
+    # to time (see the Actions incident on 2026-12-02), so each daily slot after
+    # 06:30 checks .state/daily.txt and exits immediately when the edition was
+    # already delivered.
+    - cron: '30 23 * * *'
+    # Backstop #2 at 08:30 Beijing time: last chance if both earlier slots were
+    # dropped or failed.
+    - cron: '30 0 * * *'
     # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
     - cron: '0 1 * * 5'
   # push:
@@ -24,15 +37,70 @@ on:
 permissions:
   contents: write
 
+# Serialises every trigger: the four schedules, manual dispatches and any
+# external scheduler calling the dispatch API. A run that arrives while another
+# is in flight waits in the queue, so it re-reads the delivery marker only after
+# the running one has written it. Without this, two triggers starting at nearly
+# the same time would both see "not delivered yet" and send twice.
+concurrency:
+  group: kindle-rmrb-delivery
+  cancel-in-progress: false
+
 jobs:
+  # Decides whether this run still has work to do. Every trigger type is deduped
+  # against the marker written by the worker, so the GitHub schedules, an
+  # external scheduler and a manual dispatch can all fire the same morning
+  # without sending the edition twice. Only an explicit force=true bypasses it.
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      target: ${{ steps.check.outputs.target }}
+      slot: ${{ steps.check.outputs.slot }}
+      today: ${{ steps.check.outputs.today }}
+    steps:
+      - name: Retrieving Recipe
+        uses: actions/checkout@v5
+      - name: Check delivery state
+        id: check
+        env:
+          target: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.event.schedule == '0 1 * * 5' && 'ruanyifeng' || 'people_daily') }}
+          force: ${{ github.event.inputs.force }}
+        run: |
+          if [ "$target" = 'ruanyifeng' ]; then slot=weekly; else slot=daily; fi
+          # China has no DST, so a fixed +8h offset avoids depending on tzdata.
+          today=$(TZ=UTC date -d '+8 hours' +%F)
+          marker=".state/${slot}.txt"
+          delivered=''
+          if [ -f "$marker" ]; then delivered=$(tr -d '[:space:]' < "$marker"); fi
+          echo "Trigger: ${GITHUB_EVENT_NAME}, target: ${target}, slot: ${slot}, date: ${today}, force: ${force:-false}"
+          echo "Recorded delivery: ${delivered:-none}"
+          run=true
+          if [ "$force" = 'true' ]; then
+            echo "Force requested; ignoring the delivery marker."
+          elif [ "$delivered" = "$today" ]; then
+            run=false
+            echo "::notice::${slot} 已在 ${today} 投递成功，本次跳过；需要重发请手动触发并勾选 force。"
+          fi
+          {
+            echo "run=$run"
+            echo "target=$target"
+            echo "slot=$slot"
+            echo "today=$today"
+          } >> "$GITHUB_OUTPUT"
+
   worker:
+    needs: gate
+    if: ${{ needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     environment: calibre-news
     env:
       output: converted_ebooks
       publisher: kindle-rmrb
       author: Kindle RMB News Delivery
-      target: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.event.schedule == '0 1 * * 5' && 'ruanyifeng' || 'people_daily') }}
+      target: ${{ needs.gate.outputs.target }}
+      slot: ${{ needs.gate.outputs.slot }}
+      today: ${{ needs.gate.outputs.today }}
       CALIBRE_OVERRIDE_LANG: zh_CN
       relay: ${{ secrets.SMTP }}
       port: ${{ secrets.PORT }}
@@ -172,6 +240,36 @@ jobs:
               "$from" "$to" "Deliver \"${title}\""
           done < <(find "$output" -type f -name "*.${ext,,}" -print0)
           echo "All jobs done"
+      - name: Record delivery
+        # Written immediately after the send succeeds so the backstop slots can
+        # tell "already delivered" from "never ran". A failed send leaves no
+        # marker, which is what makes the 07:30 and 08:30 slots retry it. A
+        # manual `all` run also covers the weekly recipe, so it stamps both
+        # markers and Friday's 09:00 run will not resend it. The commit also
+        # keeps the repository active, so the 60-day schedule disablement
+        # cannot kick in.
+        if: ${{ success() }}
+        run: |
+          mkdir -p .state
+          echo "$today" > ".state/${slot}.txt"
+          if [ "$target" = 'all' ]; then echo "$today" > .state/weekly.txt; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .state
+          if git diff --cached --quiet; then
+            echo "Delivery state already up to date."
+            exit 0
+          fi
+          git commit -m "chore: record ${slot} delivery for ${today}"
+          for attempt in 1 2 3; do
+            if git push; then
+              echo "Delivery state pushed."
+              exit 0
+            fi
+            git pull --rebase --autostash || true
+            sleep 5
+          done
+          echo "::warning::Could not push the delivery marker; the next slot may resend this edition."
       - name: Storing Ebook
         if: ${{ success() }}
         uses: actions/upload-artifact@v6

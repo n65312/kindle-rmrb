@@ -35,10 +35,26 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 ## Schedule
 
-Two schedules are configured in the workflow file:
+Four schedules are configured in the workflow file (cron uses UTC):
 
 * Daily at 22:30 UTC (06:30 Beijing time): 人民日报, 经济日报 and 量子位.
+* Daily at 23:30 UTC (07:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
+* Daily at 00:30 UTC (08:30 Beijing time): second backstop, same rule.
 * Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
+
+GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two backstop slots. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); the later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
+
+Manual dispatches are deduped as well: they are skipped when that day's edition was already delivered, and `force` must be ticked to resend. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it — several trigger channels can coexist without double delivery.
+
+To add an external trigger that does not depend on GitHub's scheduler:
+
+```
+POST https://api.github.com/repos/n65312/kindle-rmrb/actions/workflows/calibre-news.yml/dispatches
+Authorization: Bearer <token with Actions: write>
+{ "ref": "master", "inputs": { "target": "people_daily", "force": "false" } }
+```
+
+Offset it from the GitHub schedule by at least five minutes (for example 06:35 Beijing time) to avoid pointless queuing.
 
 You can change them here:
 
