@@ -32,6 +32,11 @@ on:
     - cron: '30 8 * * *'
     # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
     - cron: '0 1 * * 5'
+    # Weekly backstops at 11:00 and 16:00 Beijing time on Friday. A dropped daily
+    # event costs one day, a dropped weekly event costs a whole week, and the
+    # digest only has one slot per week, so it gets two retries of its own.
+    - cron: '0 3 * * 5'
+    - cron: '0 8 * * 5'
   # push:
   #   branches: ['master']
 
@@ -65,9 +70,23 @@ jobs:
       - name: Check delivery state
         id: check
         env:
-          target: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.event.schedule == '0 1 * * 5' && 'ruanyifeng' || 'people_daily') }}
+          event_name: ${{ github.event_name }}
+          schedule_cron: ${{ github.event.schedule }}
+          requested_target: ${{ github.event.inputs.target }}
           force: ${{ github.event.inputs.force }}
         run: |
+          # Weekly crons map to the weekly recipe, every other cron is the daily
+          # edition, and a dispatch carries an explicit target. Resolved here
+          # rather than in an expression so adding a slot only edits this list.
+          case "$schedule_cron" in
+            '0 1 * * 5' | '0 3 * * 5' | '0 8 * * 5') scheduled_target=ruanyifeng ;;
+            *) scheduled_target=people_daily ;;
+          esac
+          if [ "$event_name" = 'workflow_dispatch' ]; then
+            target="$requested_target"
+          else
+            target="$scheduled_target"
+          fi
           if [ "$target" = 'ruanyifeng' ]; then slot=weekly; else slot=daily; fi
           # China has no DST, so a fixed +8h offset avoids depending on tzdata.
           today=$(TZ=UTC date -d '+8 hours' +%F)

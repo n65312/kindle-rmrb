@@ -41,6 +41,7 @@ Four schedules are configured in the workflow file (cron uses UTC):
 * Daily at 03:30 UTC (11:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
 * Daily at 08:30 UTC (16:30 Beijing time): second backstop, same rule.
 * Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
+* Weekly on Friday at 03:00 and 08:00 UTC (11:00 and 16:00 Beijing time): weekly backstops, run only when that week's digest has not been delivered yet.
 
 GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two backstop slots. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); the later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
 
