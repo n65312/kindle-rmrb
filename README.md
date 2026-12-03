@@ -38,8 +38,8 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 Four schedules are configured in the workflow file (cron uses UTC):
 
 * Daily at 22:30 UTC (06:30 Beijing time): 人民日报, 经济日报 and 量子位.
-* Daily at 23:30 UTC (07:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
-* Daily at 00:30 UTC (08:30 Beijing time): second backstop, same rule.
+* Daily at 03:30 UTC (11:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
+* Daily at 08:30 UTC (16:30 Beijing time): second backstop, same rule.
 * Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
 
 GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two backstop slots. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); the later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.

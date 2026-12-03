@@ -21,14 +21,15 @@ on:
   schedule:
     # Daily at 06:30 Beijing time: People's Daily + Economic Daily + QbitAI.
     - cron: '30 22 * * *'
-    # Backstop #1 at 07:30 Beijing time. GitHub drops scheduled events from time
+    # Backstop #1 at 11:30 Beijing time. GitHub drops scheduled events from time
     # to time (see the Actions incident on 2026-12-02), so each daily slot after
     # 06:30 checks .state/daily.txt and exits immediately when the edition was
-    # already delivered.
-    - cron: '30 23 * * *'
-    # Backstop #2 at 08:30 Beijing time: last chance if both earlier slots were
+    # already delivered. Five hours apart, so a slow or delayed run in one slot
+    # never overlaps the next one.
+    - cron: '30 3 * * *'
+    # Backstop #2 at 16:30 Beijing time: last chance if both earlier slots were
     # dropped or failed.
-    - cron: '30 0 * * *'
+    - cron: '30 8 * * *'
     # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
     - cron: '0 1 * * 5'
   # push:
