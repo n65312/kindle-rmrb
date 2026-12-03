@@ -30,7 +30,7 @@
 |SIZE|否|附件大小上限，单位 MB（默认 25）|25|
 |DAYS|否|构建产物保留天数（默认 90）|90|
 
-4) 在 "__[Actions](../../actions)__" 页面点击 [ __Kindle RMB News Delivery__ > __Run workflow__ ] 测试。`target` 选择 `all` 会构建两个 Recipe，也可只选其中一个单独测试。
+4) 在 "__[Actions](../../actions)__" 页面点击 [ __Kindle Chinese News Delivery__ > __Run workflow__ ] 测试。`target` 选择 `all` 会构建两个 Recipe，也可只选其中一个单独测试。
 
 ## 定时任务
 

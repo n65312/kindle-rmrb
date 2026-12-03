@@ -1,4 +1,4 @@
-name: Kindle RMB News Delivery
+name: Kindle Chinese News Delivery
 # The event list shows the actor, which is identical for a human dispatch and
 # for a dispatch made with the PAT, so encode the source in the run name.
 run-name: "${{ github.event_name == 'schedule' && 'Scheduled' || (github.event.inputs.source == 'cloudflare' && 'Via Cloudflare' || 'Manual') }}: ${{ github.ref_name }}"
@@ -130,7 +130,7 @@ jobs:
     env:
       output: converted_ebooks
       publisher: kindle-rmrb
-      author: Kindle RMB News Delivery
+      author: Kindle Chinese News Delivery
       target: ${{ needs.gate.outputs.target }}
       slot: ${{ needs.gate.outputs.slot }}
       today: ${{ needs.gate.outputs.today }}
