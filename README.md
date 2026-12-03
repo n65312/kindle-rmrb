@@ -45,14 +45,14 @@ Four schedules are configured in the workflow file (cron uses UTC):
 
 GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two backstop slots. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); the later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
 
-Manual dispatches are deduped as well: they are skipped when that day's edition was already delivered, and `force` must be ticked to resend. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it — several trigger channels can coexist without double delivery.
+A dispatch from the Actions UI **always runs** (`target=all` sends both books) and ignores the marker. Schedules and external dispatches are deduped; an external caller must send `source=cloudflare` in the inputs so it is treated as automatic and cannot double-send. Run names read `Via Cloudflare: master` or `Manual: master`, which makes the origin visible in the list — the event column shows `workflow_dispatch` for both and cannot tell them apart. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it.
 
 To add an external trigger that does not depend on GitHub's scheduler:
 
 ```
 POST https://api.github.com/repos/n65312/kindle-rmrb/actions/workflows/calibre-news.yml/dispatches
 Authorization: Bearer <token with Actions: write>
-{ "ref": "master", "inputs": { "target": "people_daily", "force": "false" } }
+{ "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
 Offset it from the GitHub schedule by at least five minutes (for example 06:35 Beijing time) to avoid pointless queuing.

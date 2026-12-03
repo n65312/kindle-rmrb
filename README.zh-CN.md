@@ -44,14 +44,14 @@
 
 GitHub 的定时触发偶发丢失事件（例如 2026-12-02 的 Actions 故障），所以每日投递设了两个兜底时段。投递成功后工作流把日期写入 `.state/daily.txt`（周刊写入 `.state/weekly.txt`）并提交；后续时段读到当天已投递就立即退出，不会重复发信。投递失败不会写入标记，兜底时段会重新执行一次。
 
-手动触发默认同样参与去重：当天已投递时会被跳过，需要强制重发请勾选 `force`。所有触发方式共用 `concurrency: kindle-rmrb-delivery` 队列，同一时刻只允许一个运行，后到的运行在排队结束后才读取标记，因此多条触发通道并存也不会重复发信。
+从 Actions 页面手动触发**永远执行**（`target=all` 会发两本），不受标记影响。定时触发与外部派发才参与去重；外部派发必须在 inputs 里带 `source=cloudflare`，才会被按自动触发处理、不会重复发信。运行名称会显示 `Via Cloudflare: master` 或 `Manual: master`，便于在列表里区分来源——GitHub 的事件列对两者都显示 `workflow_dispatch`，无法区分。所有触发方式共用 `concurrency: kindle-rmrb-delivery` 队列，同一时刻只允许一个运行，后到的运行在排队结束后才读取标记，因此多条触发通道并存也不会重复发信。
 
 如需增加一条不依赖 GitHub 调度器的外部触发通道，可让外部定时器调用：
 
 ```
 POST https://api.github.com/repos/n65312/kindle-rmrb/actions/workflows/calibre-news.yml/dispatches
 Authorization: Bearer <具备 Actions: write 权限的 token>
-{ "ref": "master", "inputs": { "target": "people_daily", "force": "false" } }
+{ "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
 建议与 GitHub 定时错开 5 分钟以上（如北京时间 06:35），减少无意义的排队。
