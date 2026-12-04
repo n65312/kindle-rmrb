@@ -29,19 +29,15 @@ on:
           - manual
           - cloudflare
   schedule:
-    # Daily at 08:00 Beijing time: People's Daily + Economic Daily + QbitAI.
-    # 08:00 gives the upstream RSS mirror time to publish the current edition;
-    # Validate daily freshness below rejects a stale edition if it has not.
-    - cron: '0 0 * * *'
-    # Backstop #1 at 11:30 Beijing time. GitHub drops scheduled events from time
-    # to time (see the Actions incident on 2026-12-02), so each daily slot after
-    # 08:00 checks .state/daily.txt and exits immediately when the edition was
-    # already delivered. The three daily slots stay well apart, so a slow or
-    # delayed run in one slot never overlaps the next one.
+    # Daily at 11:30 Beijing time: People's Daily + Economic Daily + QbitAI.
+    # The morning RSS mirror has had time to publish the current edition by now;
+    # Validate daily freshness below still rejects a stale edition if needed.
     - cron: '30 3 * * *'
-    # Backstop #2 at 16:30 Beijing time: last chance if both earlier slots were
-    # dropped or failed.
-    - cron: '30 8 * * *'
+    # Daily at 17:00 Beijing time: last chance for the day and a wider window
+    # for QbitAI's multiple daily posts. GitHub drops scheduled events from time
+    # to time (see the Actions incident on 2026-12-02), so the later slot checks
+    # .state/daily.txt and exits immediately if an earlier slot already delivered.
+    - cron: '0 9 * * *'
     # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
     - cron: '0 1 * * 5'
     # Weekly backstops at 11:00 and 16:00 Beijing time on Friday. A dropped daily

@@ -35,16 +35,15 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 ## Schedule
 
-Six cron entries are configured in the workflow file (cron uses UTC):
+Five cron entries are configured in the workflow file (cron uses UTC):
 
-* Daily at 00:00 UTC (08:00 Beijing time): 人民日报, 经济日报 and 量子位.
-* Daily at 03:30 UTC (11:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
-* Daily at 08:30 UTC (16:30 Beijing time): second backstop, same rule.
+* Daily at 03:30 UTC (11:30 Beijing time): 人民日报, 经济日报 and 量子位.
+* Daily at 09:00 UTC (17:00 Beijing time): last slot for the day, runs only when that day's edition has not been delivered yet.
 * Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
 * Weekly on Friday at 03:00 UTC (11:00 Beijing time): first weekly backstop, runs only when that week's digest has not been delivered yet.
 * Weekly on Friday at 08:00 UTC (16:00 Beijing time): second weekly backstop, same rule.
 
-GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so both the daily edition and the weekly digest have two backstop slots. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); the later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
+GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two slots and the weekly digest has three. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
 
 A dispatch from the Actions UI **always runs** (`target=all` sends both books) and ignores the marker. Schedules and external dispatches are deduped; an external caller must send `source=cloudflare` in the inputs so it is treated as automatic and cannot double-send. Run names read `Scheduled: master`, `Via Cloudflare: master` or `Manual: master`, which makes the origin visible in the list — the event column shows `schedule` or `workflow_dispatch` but cannot identify which caller sent a dispatch. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it.
 
@@ -56,7 +55,7 @@ Authorization: Bearer <token with Actions: write>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-Offset it from the GitHub schedule by at least five minutes (for example 08:05 Beijing time) to avoid pointless queuing.
+Offset it from the GitHub schedule by at least five minutes (for example 11:35 Beijing time) to avoid pointless queuing.
 
 You can change them here:
 
