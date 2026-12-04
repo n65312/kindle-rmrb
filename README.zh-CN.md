@@ -29,6 +29,9 @@
 |FORMAT|否|电子书格式（默认 epub）|epub|
 |SIZE|否|附件大小上限，单位 MB（默认 25）|25|
 |DAYS|否|构建产物保留天数（默认 90）|90|
+|CF_ACCOUNT_ID|否|Cloudflare 账户 ID；配置后可向 R2 附加发布 EPUB|xxxxxxxx|
+|CF_API_TOKEN|否|具备 R2 对象写入权限的 Cloudflare API Token|xxxxxxxx|
+|R2_BUCKET|否|R2 存储桶名（默认 `kindle-rmrb`）|kindle-rmrb|
 
 4) 在 "__[Actions](../../actions)__" 页面点击 [ __Kindle Chinese News Delivery__ > __Run workflow__ ] 测试。`target` 选择 `all` 会构建两个 Recipe，也可只选其中一个单独测试。
 
@@ -36,7 +39,7 @@
 
 工作流配置了六条定时（cron 使用 UTC）：
 
-* 每天 22:30（北京时间 06:30）：人民日报、经济日报、量子位。
+* 每天 00:00（北京时间 08:00）：人民日报、经济日报、量子位。
 * 每天 03:30（北京时间 11:30）：兜底时段，仅当天尚未投递成功时执行。
 * 每天 08:30（北京时间 16:30）：第二次兜底，判断条件相同。
 * 每周五 01:00（北京时间 09:00）：阮一峰的网络日志。
@@ -55,7 +58,7 @@ Authorization: Bearer <具备 Actions: write 权限的 token>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-建议与 GitHub 定时错开 5 分钟以上（如北京时间 06:35），减少无意义的排队。
+建议与 GitHub 定时错开 5 分钟以上（如北京时间 08:05），减少无意义的排队。
 
 定时配置位于：
 
@@ -76,6 +79,32 @@ cron 表达式使用 UTC 时间；例如希望每天北京时间 06:00 投递，
 ## 存储
 
 所有转换后的电子书会打包存放在 Actions 的 Artifacts 中，可在每次工作流记录的详情页下载，默认保留 90 天。可在 "__[Artifact and log retention](../../settings/actions#retention-header)__" 或通过环境变量 `DAYS` 修改保留期限。超过附件大小限制的文件不会通过邮件发送，需要从 Artifacts 手动下载。
+
+## 邮件主通道 + R2 附加书架
+
+邮件仍是唯一的主投递通道：`.state/daily.txt` / `.state/weekly.txt` 只表示「邮件已投递」，R2 上传是**幂等附加动作**，不参与去重，失败也不会触发邮件重发。R2 使用日期稳定键 `daily/YYYY-MM-DD.epub`、`weekly/YYYY-MM-DD.epub`，重跑覆盖同一对象，不会产生重复书。
+
+配置上面的 `CF_ACCOUNT_ID`、`CF_API_TOKEN`（可选 `R2_BUCKET`）后，每次发信成功后会把 EPUB 同步到 R2。未配置这两个 secret 时，工作流只输出警告并跳过 R2，不影响邮件。
+
+`opds-worker/` 提供动态 OPDS 目录：它每次请求都实时列出 R2 中现存的 EPUB，因此 90 天生命周期删除旧对象后，目录不会出现死链。部署方式：
+
+```
+cd opds-worker
+npx wrangler login
+npx wrangler deploy
+```
+
+R2 生命周期（按 90 天自动清理旧对象）：
+
+```
+npx wrangler r2 bucket lifecycle set kindle-rmrb --file r2-lifecycle.json
+```
+
+KOReader 订阅地址是 Worker 的 `/opds.xml`。OPDS 属于**拉取**通道：默认需要手动点下载；若要自动拉取，可在 KOReader 中安装支持 auto-sync 的 OPDS 插件。
+
+## 稿件日期校验
+
+日报配方会在 `article_dates.txt` 记录每个来源的「当日文章数」和「最新文章日期」。工作流在发信前校验人民日报是否有当天文章；若 RSS 镜像尚未更新，本次不会发信、也不会写投递标记，11:30 和 16:30 的兜底时段会自动重试，避免把昨天的报纸当成今天的推送。
 
 ## 说明
 

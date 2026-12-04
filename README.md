@@ -37,7 +37,7 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 Six cron entries are configured in the workflow file (cron uses UTC):
 
-* Daily at 22:30 UTC (06:30 Beijing time): 人民日报, 经济日报 and 量子位.
+* Daily at 00:00 UTC (08:00 Beijing time): 人民日报, 经济日报 and 量子位.
 * Daily at 03:30 UTC (11:30 Beijing time): backstop slot, runs only when that day's edition has not been delivered yet.
 * Daily at 08:30 UTC (16:30 Beijing time): second backstop, same rule.
 * Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
@@ -56,7 +56,7 @@ Authorization: Bearer <token with Actions: write>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-Offset it from the GitHub schedule by at least five minutes (for example 06:35 Beijing time) to avoid pointless queuing.
+Offset it from the GitHub schedule by at least five minutes (for example 08:05 Beijing time) to avoid pointless queuing.
 
 You can change them here:
 

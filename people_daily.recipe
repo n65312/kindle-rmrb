@@ -1,6 +1,8 @@
+import calendar
 import os
 import re
 import time
+from datetime import datetime, timedelta, timezone
 
 from calibre.web.feeds.news import BasicNewsRecipe
 
@@ -37,14 +39,42 @@ class PeopleDaily(BasicNewsRecipe):
 
     def parse_feeds(self):
         feeds = super().parse_feeds()
+        beijing = timezone(timedelta(hours=8))
+        today = datetime.now(beijing).date()
+        dates = []
         for feed in feeds:
+            today_count = 0
+            latest = None
             for article in feed.articles:
                 # Article.formatted_date is hardcoded in Calibre and ignores
                 # timefmt, so format it explicitly for the article list.
                 article.formatted_date = time.strftime(
                     self.timefmt, article.localtime.timetuple())
+                try:
+                    article_date = datetime.fromtimestamp(
+                        calendar.timegm(article.utctime), tz=timezone.utc
+                    ).astimezone(beijing).date()
+                    if article_date == today:
+                        today_count += 1
+                    if latest is None or article_date > latest:
+                        latest = article_date
+                except Exception:
+                    pass
+            dates.append(f'{feed.title}\t{today_count}\t{latest}\n')
         self._record_counts(feeds)
+        self._record_dates(dates)
         return feeds
+
+    def _record_dates(self, rows):
+        """Record today's article count per feed so the workflow can reject a
+        stale edition before delivering it. Best effort only.
+        """
+        base = os.environ.get('GITHUB_WORKSPACE') or os.getcwd()
+        try:
+            with open(os.path.join(base, 'article_dates.txt'), 'w', encoding='utf-8') as fh:
+                fh.writelines(rows)
+        except OSError:
+            pass
 
     def _record_counts(self, feeds):
         """Write per-feed article counts for the workflow's health check.
