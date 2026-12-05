@@ -386,12 +386,20 @@ jobs:
             sleep 5
           done
           echo "::warning::Could not push the delivery marker; the next slot may resend this edition."
-      - name: Storing Ebook
+      - name: Write ebook manifest
+        # Store only the filenames, not the EPUB binaries. The email channel is
+        # the delivery path; this manifest is just an auditable record.
+        if: ${{ success() }}
+        run: |
+          find "$output" -type f -name "*.${ext,,}" -printf '%f\n' | sort > books.txt
+          echo "Ebooks in this run:"
+          cat books.txt
+      - name: Store ebook manifest
         if: ${{ success() }}
         uses: actions/upload-artifact@v6
         with:
           name: kindle-rmrb
-          path: ${{ env.output }}
+          path: books.txt
           retention-days: ${{ secrets.DAYS || 90 }}
       - name: Check source article counts
         # The ebook is still delivered when a single source dies, so watch the

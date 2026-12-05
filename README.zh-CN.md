@@ -76,7 +76,7 @@ cron 表达式使用 UTC 时间；例如希望每天北京时间 06:00 投递，
 
 ## 存储
 
-所有转换后的电子书会打包存放在 Actions 的 Artifacts 中，可在每次工作流记录的详情页下载，默认保留 90 天。可在 "__[Artifact and log retention](../../settings/actions#retention-header)__" 或通过环境变量 `DAYS` 修改保留期限。超过附件大小限制的文件不会通过邮件发送，需要从 Artifacts 手动下载。
+每次运行只上传一个 `books.txt` 文件名清单到 Actions Artifacts，记录当期生成的电子书文件名；**不再保存 EPUB 二进制文件**，默认保留 90 天。可在 "__[Artifact and log retention](../../settings/actions#retention-header)__" 或通过环境变量 `DAYS` 修改保留期限。EPUB 仍通过 `calibre-smtp` 发到 Kindle；Artifacts 不再提供电子书下载，超过附件大小限制的文件也不会被保存。
 
 ## 邮件主通道 + R2 附加书架
 

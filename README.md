@@ -80,9 +80,9 @@ Test recipes locally before uploading them to avoid failed conversions.
 
 ## Storage
 
-All converted ebooks are stored as Actions artifacts; find and download them in the job details of each workflow record. Files are retained for up to 90 days by default.
+Each run uploads only a `books.txt` manifest to Actions artifacts, listing the generated ebook filenames; EPUB binaries are no longer stored. Files are retained for up to 90 days by default.
 
-You can change the retention period in "__[Artifact and log retention](../../settings/actions#retention-header)__" or through the `DAYS` environment secret (see [Setup](#setup)). Files exceeding the attachment size limit are not sent by email and must be downloaded from Artifacts manually.
+You can change the retention period in "__[Artifact and log retention](../../settings/actions#retention-header)__" or through the `DAYS` environment secret (see [Setup](#setup)). EPUBs are delivered by email to Kindle only; artifacts no longer contain downloadable books, including files exceeding the attachment size limit.
 
 ## Notice
 
