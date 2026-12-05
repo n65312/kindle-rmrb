@@ -1,0 +1,46 @@
+name: R2 credential check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      account: ${{ secrets.CF_ACCOUNT_ID }}
+      token: ${{ secrets.CF_API_TOKEN }}
+    steps:
+      - name: Verify token and bucket access
+        run: |
+          set -u
+          if [ -z "$account" ] || [ -z "$token" ]; then
+            echo "::error::CF_ACCOUNT_ID or CF_API_TOKEN is empty"
+            exit 1
+          fi
+          verify_code=$(curl -sS -o /tmp/verify.json -w '%{http_code}' \
+            https://api.cloudflare.com/client/v4/user/tokens/verify \
+            -H "Authorization: Bearer $token")
+          echo "token verify HTTP $verify_code"
+          python - <<'PY'
+          import json
+          with open('/tmp/verify.json', encoding='utf-8') as fh:
+              data = json.load(fh)
+          print('token status:', data.get('result', {}).get('status'))
+          print('token errors:', [item.get('code') for item in data.get('errors', [])])
+          PY
+          bucket_code=$(curl -sS -o /tmp/bucket.json -w '%{http_code}' \
+            "https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/kindle-rmrb" \
+            -H "Authorization: Bearer $token")
+          echo "bucket lookup HTTP $bucket_code"
+          python - <<'PY'
+          import json
+          with open('/tmp/bucket.json', encoding='utf-8') as fh:
+              data = json.load(fh)
+          print('bucket success:', data.get('success'))
+          print('bucket errors:', [item.get('code') for item in data.get('errors', [])])
+          result = data.get('result') or {}
+          print('bucket name:', result.get('name'))
+          PY
