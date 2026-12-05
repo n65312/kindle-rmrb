@@ -141,6 +141,7 @@ jobs:
       slot: ${{ needs.gate.outputs.slot }}
       today: ${{ needs.gate.outputs.today }}
       week: ${{ needs.gate.outputs.week }}
+      key: ${{ needs.gate.outputs.key }}
       CALIBRE_OVERRIDE_LANG: zh_CN
       relay: ${{ secrets.SMTP }}
       port: ${{ secrets.PORT }}
