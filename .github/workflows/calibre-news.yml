@@ -352,7 +352,9 @@ jobs:
               *) continue ;;
             esac
             echo "Publishing to R2: $key"
-            npx --yes wrangler@latest r2 object put "$r2_bucket/$key" --file "$file" --remote
+            if ! npx --yes wrangler@latest r2 object put "$r2_bucket/$key" --file "$file" --remote; then
+              echo "::warning::R2 upload failed for $key (credentials, account ID or bucket); email delivery is unaffected."
+            fi
           done
       - name: Record delivery
         # Written immediately after the send succeeds so the backstop slots can
