@@ -63,7 +63,9 @@ TITLE_B64 = (
     "lFAbhlXNRuiwjT39hC9Oz0ximQXh8WSAhBAhQoQIUQ445IgJ0fGIyO90xGxu0QByW2b9MuJueHk4WEMEkBAiRIgQ4xtTevBXTHY9hdjSP1jZhVUKEG5AprJepl+/JYCEEAEkhAgRIsT4G5XZoWSWkl+JlGKbiN4KYxVfCx0BIQJICBEiRAjGXttTQYTAO4wmIfXah2ueMLAZximHWI6jokOECBEiBF3PRUmM+DDy5tu0mmxaCaLeEIFJCBEiRIgQIUIwqn3wIUKECBEiRIgQASSECBEiRIgQIbqL/w/lLXoVg7XqWAAAAABJRU5ErkJggg=="
 )
 
-W, H = 600, 960
+# 3:4 canvas matches Kindle e-ink screens so cover.png fills the device
+# without letterboxing. Keep height unchanged; centred elements use W.
+W, H = 720, 960
 
 # Hand-tuned light palettes: soft gradient background, dark ink for body text,
 # a saturated accent for dates and rules, a muted tone for secondary text.
@@ -201,9 +203,21 @@ def center_text(draw: ImageDraw.ImageDraw, text: str, font, y: int, fill) -> Non
     draw.text((x, y), text, font=font, fill=fill)
 
 
-def letter_spaced(draw: ImageDraw.ImageDraw, text: str, font, y: int, spacing: int, fill) -> None:
-    total = sum(draw.textlength(ch, font=font) for ch in text) + spacing * (len(text) - 1)
-    x = (W - total) / 2
+def letter_spaced_width(draw: ImageDraw.ImageDraw, text: str, font, spacing: int) -> float:
+    return sum(draw.textlength(ch, font=font) for ch in text) + spacing * (len(text) - 1)
+
+
+def letter_spaced(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font,
+    y: int,
+    spacing: int,
+    fill,
+    center_x: float | None = None,
+) -> None:
+    total = letter_spaced_width(draw, text, font, spacing)
+    x = (W - total) / 2 if center_x is None else center_x - total / 2
     for ch in text:
         draw.text((x, y), ch, font=font, fill=fill)
         x += draw.textlength(ch, font=font) + spacing
@@ -308,12 +322,29 @@ def generate_people_daily_cover(now: datetime, pal: dict) -> str:
     img, draw = new_canvas(pal)
     date_block(draw, pal, now)
 
-    # Lower half: complete handwritten title and pinyin directly beneath it.
-    title_w = 500
-    title_h = int(masthead().height * title_w / masthead().width)
+    # Lower half: the brush masthead and its pinyin are one centred unit.
+    # Centre on the visible ink, not the transparent padding of the artwork,
+    # so the group stays optically centred on every palette.
+    title_w = 540
+    title_top = 560
+    art = masthead()
+    scale = title_w / art.width
+    title_h = int(art.height * scale)
     title = masthead_in(pal["ink"]).resize((title_w, title_h), Image.LANCZOS)
-    img.alpha_composite(title, ((W - title_w) // 2, 590))
-    letter_spaced(draw, "RENMIN RIBAO", f(SERIF_BOLD, 28), 590 + title_h + 20, 12, pal["accent"])
+    ink = art.getchannel("A").getbbox()
+    ink_left, ink_right = (ink[0] * scale, ink[2] * scale) if ink else (0, title_w)
+    pinyin = "RENMIN RIBAO"
+    pinyin_font = f(SERIF_BOLD, 28)
+    pinyin_spacing = 14
+    pinyin_w = letter_spaced_width(draw, pinyin, pinyin_font, pinyin_spacing)
+    group_w = max(ink_right - ink_left, pinyin_w)
+    title_x = int(round((W - group_w) / 2 - ink_left))
+    group_center = title_x + (ink_left + ink_right) / 2
+    img.alpha_composite(title, (title_x, title_top))
+    letter_spaced(
+        draw, pinyin, pinyin_font, title_top + title_h + 16, pinyin_spacing,
+        pal["accent"], center_x=group_center,
+    )
 
     out_dir = "covers"
     os.makedirs(out_dir, exist_ok=True)
@@ -327,12 +358,10 @@ def generate_ruanyifeng_cover(now: datetime, pal: dict) -> str:
     date_block(draw, pal, now)
 
     # Weekly masthead: same layout as the daily cover, different publication.
-    center_text(draw, "阮一峰的网络日志", f(BOLD, 56), 545, pal["ink"])
-    draw.line((90, 625, 510, 625), fill=pal["accent"], width=3)
-    center_text(draw, "科技爱好者周刊", f(SERIF, 38), 660, pal["sub"])
-    letter_spaced(draw, "RUANYIFENG.COM", f(SERIF_BOLD, 26), 735, 8, pal["accent"])
-    draw.line((150, 800, 450, 800), fill=pal["accent"], width=1)
-    center_text(draw, "每周五更新 · Kindle 阅读版", f(SANS, 18), 825, pal["sub"])
+    center_text(draw, "阮一峰的网络日志", f(BOLD, 56), 560, pal["ink"])
+    center_text(draw, "科技爱好者周刊", f(SERIF, 38), 650, pal["sub"])
+    letter_spaced(draw, "RUANYIFENG.COM", f(SERIF_BOLD, 26), 720, 8, pal["accent"])
+    center_text(draw, "每周五更新 · Kindle 阅读版", f(SANS, 18), 800, pal["sub"])
 
     out_dir = "covers"
     os.makedirs(out_dir, exist_ok=True)
