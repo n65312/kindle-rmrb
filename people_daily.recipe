@@ -7,7 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 from calibre.web.feeds.news import BasicNewsRecipe
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Calibre compiles recipes from a source string, so __file__ is unavailable.
+# ebook-convert runs from the repository root (GITHUB_WORKSPACE in Actions).
+sys.path.insert(0, os.environ.get('GITHUB_WORKSPACE') or os.getcwd())
 from feed_sources import resolve_people_feed
 
 
