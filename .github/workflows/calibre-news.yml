@@ -338,7 +338,7 @@ jobs:
         continue-on-error: true
         run: |
           if [ -z "$cf_account" ] || [ -z "$cf_token" ]; then
-            echo "::warning::CF_ACCOUNT_ID / CF_API_TOKEN not configured; skipping R2 publish."
+            echo "CF_ACCOUNT_ID / CF_API_TOKEN not configured; R2 publish disabled."
             exit 0
           fi
           export CLOUDFLARE_ACCOUNT_ID="$cf_account"
