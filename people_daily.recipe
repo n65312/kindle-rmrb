@@ -62,15 +62,17 @@ class PeopleDaily(BasicNewsRecipe):
             for label, count, latest in people_rows
         ]
         for feed in feeds:
+            # Article.formatted_date is hardcoded in Calibre and ignores
+            # timefmt, so format it explicitly for every article list.
+            for article in feed.articles:
+                article.formatted_date = time.strftime(
+                    self.timefmt, article.localtime.timetuple())
             if feed.title == '人民日报':
+                # Per-source counts were recorded by resolve_people_feed().
                 continue
             today_count = 0
             latest = None
             for article in feed.articles:
-                # Article.formatted_date is hardcoded in Calibre and ignores
-                # timefmt, so format it explicitly for the article list.
-                article.formatted_date = time.strftime(
-                    self.timefmt, article.localtime.timetuple())
                 try:
                     article_date = datetime.fromtimestamp(
                         calendar.timegm(article.utctime), tz=timezone.utc
