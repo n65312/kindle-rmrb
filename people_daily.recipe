@@ -1,10 +1,14 @@
 import calendar
 import os
 import re
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 
 from calibre.web.feeds.news import BasicNewsRecipe
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from feed_sources import resolve_people_feed
 
 
 class PeopleDaily(BasicNewsRecipe):
@@ -38,11 +42,26 @@ class PeopleDaily(BasicNewsRecipe):
     ]
 
     def parse_feeds(self):
+        # Pick the first People's Daily source that actually has today's
+        # edition: feedx mirror -> anyfeeder mirror -> official e-paper RSS.
+        base = os.environ.get('GITHUB_WORKSPACE') or os.getcwd()
+        people_url, people_rows = resolve_people_feed(base)
+        print(f'People\'s Daily source: {people_url}')
+        for label, count, latest in people_rows:
+            print(f'  {label}: today_count={count}, latest_date={latest}')
+        self.feeds = [('人民日报', people_url)] + [
+            (title, url) for title, url in self.feeds if title != '人民日报'
+        ]
         feeds = super().parse_feeds()
         beijing = timezone(timedelta(hours=8))
         today = datetime.now(beijing).date()
-        dates = []
+        dates = [
+            f'{label}\t{count}\t{latest}\n'
+            for label, count, latest in people_rows
+        ]
         for feed in feeds:
+            if feed.title == '人民日报':
+                continue
             today_count = 0
             latest = None
             for article in feed.articles:

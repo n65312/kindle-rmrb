@@ -35,15 +35,14 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 ## Schedule
 
-Five cron entries are configured in the workflow file (cron uses UTC):
+Two GitHub cron entries are configured in the workflow file (cron uses UTC):
 
 * Daily at 03:30 UTC (11:30 Beijing time): 人民日报, 经济日报 and 量子位.
 * Daily at 09:00 UTC (17:00 Beijing time): last slot for the day, runs only when that day's edition has not been delivered yet.
-* Weekly on Friday at 01:00 UTC (09:00 Beijing time): 阮一峰的网络日志.
-* Weekly on Friday at 03:00 UTC (11:00 Beijing time): first weekly backstop, runs only when that week's digest has not been delivered yet.
-* Weekly on Friday at 08:00 UTC (16:00 Beijing time): second weekly backstop, same rule.
 
-GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two slots and the weekly digest has three. After a successful send the workflow commits the date to `.state/daily.txt` (`.state/weekly.txt` for the weekly digest); later slots read that file and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries.
+The weekly digest has a single automatic trigger: the Cloudflare cron at Friday 01:05 UTC (09:05 Beijing time). The former three GitHub weekly crons (09:00 / 11:00 / 16:00 Beijing) were removed after the Friday 16:00 backstop was delayed past midnight on 2026-12-05 and resent the same issue under the next day's date.
+
+GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two GitHub slots plus three Cloudflare slots (11:35 / 12:05 / 17:05 Beijing). After a successful send the workflow commits a delivery marker: a Beijing calendar day in `.state/daily.txt`, an ISO week such as `2026-W49` in `.state/weekly.txt`. Later slots compare against that key and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries. The weekly digest also has a clock guard: **automatic weekly runs are skipped unless it is Friday in Beijing time**. UI dispatches and `force=true` are exempt.
 
 A dispatch from the Actions UI **always runs** (`target=all` sends both books) and ignores the marker. Schedules and external dispatches are deduped; an external caller must send `source=cloudflare` in the inputs so it is treated as automatic and cannot double-send. Run names read `Scheduled: master`, `Via Cloudflare: master` or `Manual: master`, which makes the origin visible in the list — the event column shows `schedule` or `workflow_dispatch` but cannot identify which caller sent a dispatch. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it.
 
@@ -55,7 +54,7 @@ Authorization: Bearer <token with Actions: write>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-Offset it from the GitHub schedule by at least five minutes (for example 11:35 Beijing time) to avoid pointless queuing.
+Offset it from the GitHub schedule by at least five minutes: 11:35 for the first attempt, 12:05 for a retry (skipped automatically if the first attempt already wrote the marker), and 17:05 as the last backstop. The 12:05 retry covers the case where the RSS mirror has not published the current edition by 11:35. See `cloudflare-worker-crons.md` for the exact crons.
 
 You can change them here:
 
@@ -71,7 +70,9 @@ You can also trigger the delivery manually on the "__[Actions](../../actions)__"
 
 Custom recipes (`*.recipe`) placed in the repository root are processed automatically. For Calibre built-in recipes, add their titles (found in the `Title` attribute of the recipe file) to __[recipe_list.txt](recipe_list.txt)__, one title per line.
 
-A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe **filename** without its extension (for example `people_daily.recipe` → `covers/people_daily.png`), not its `Title` attribute. Note that `generate_cover.py` regenerates `covers/people_daily.png` and `covers/ruanyifeng.png` with the current date on every run; the style may be ignored by the Send to Kindle service.
+人民日报 uses a three-tier fallback (`feed_sources.py`): the `feedx.net` RSS mirror, the `plink.anyfeeder.com` mirror, and finally a local RSS generated from the official `paper.people.com.cn` e-paper index. The recipe records a `人民日报@source` row per candidate in `article_dates.txt`; the workflow accepts the edition if **any** People's Daily source has articles dated today, and uses the first fresh source for the EPUB.
+
+A cover image can be placed in the "__covers__" folder and a style file in the "__styles__" folder; both filenames must match the recipe **filename** without its extension (for example `people_daily.recipe` → `covers/people_daily.png`), not its `Title` attribute. Note that `generate_cover.py` regenerates both covers on every run: `covers/people_daily.png` uses the Beijing calendar day, while `covers/ruanyifeng.png` uses the Friday of the current ISO week (the issue date), so a delayed backstop cannot label an old issue with the following day's date. The style may be ignored by the Send to Kindle service.
 
 Covers use a light background with dark ink text. The colour pair is chosen from sixteen hand-tuned palettes, seeded by the date, so each day looks different while every combination keeps a contrast ratio above 4.5:1. The two covers are always picked from different hues. The People's Daily brush masthead is stored as white strokes and recoloured to the palette ink at render time.
 

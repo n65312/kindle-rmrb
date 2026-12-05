@@ -38,21 +38,18 @@ on:
     # to time (see the Actions incident on 2026-12-02), so the later slot checks
     # .state/daily.txt and exits immediately if an earlier slot already delivered.
     - cron: '0 9 * * *'
-    # Weekly on Friday at 09:00 Beijing time: Ruanyifeng's weekly digest.
-    - cron: '0 1 * * 5'
-    # Weekly backstops at 11:00 and 16:00 Beijing time on Friday. A dropped daily
-    # event costs one day, a dropped weekly event costs a whole week, and the
-    # digest only has one slot per week, so it gets two retries of its own.
-    - cron: '0 3 * * 5'
-    - cron: '0 8 * * 5'
+    # Weekly delivery is handled solely by the Cloudflare cron at Friday
+    # 09:05 Beijing time. GitHub weekly crons were removed after a delayed
+    # Friday backstop crossed midnight and resent the same issue on Saturday.
   # push:
   #   branches: ['master']
 
 permissions:
   contents: write
 
-# Serialises every trigger: the four schedules, manual dispatches and any
-# external scheduler calling the dispatch API. A run that arrives while another
+# Serialises every trigger: the two GitHub schedules, Cloudflare dispatches,
+# manual dispatches and any external scheduler calling the dispatch API. A run
+# that arrives while another
 # is in flight waits in the queue, so it re-reads the delivery marker only after
 # the running one has written it. Without this, two triggers starting at nearly
 # the same time would both see "not delivered yet" and send twice.
@@ -72,6 +69,8 @@ jobs:
       target: ${{ steps.check.outputs.target }}
       slot: ${{ steps.check.outputs.slot }}
       today: ${{ steps.check.outputs.today }}
+      week: ${{ steps.check.outputs.week }}
+      key: ${{ steps.check.outputs.key }}
     steps:
       - name: Retrieving Recipe
         uses: actions/checkout@v5
@@ -84,11 +83,10 @@ jobs:
           force: ${{ github.event.inputs.force }}
           source: ${{ github.event.inputs.source }}
         run: |
-          # Weekly crons map to the weekly recipe, every other cron is the daily
-          # edition, and a dispatch carries an explicit target. Resolved here
-          # rather than in an expression so adding a slot only edits this list.
+          # Only daily crons remain in `on.schedule`; the weekly digest is
+          # dispatched by Cloudflare with an explicit target. Keep the mapping
+          # shape so a future schedule slot only has to be added here.
           case "$schedule_cron" in
-            '0 1 * * 5' | '0 3 * * 5' | '0 8 * * 5') scheduled_target=ruanyifeng ;;
             *) scheduled_target=people_daily ;;
           esac
           if [ "$event_name" = 'workflow_dispatch' ]; then
@@ -98,26 +96,36 @@ jobs:
           fi
           if [ "$target" = 'ruanyifeng' ]; then slot=weekly; else slot=daily; fi
           # China has no DST, so a fixed +8h offset avoids depending on tzdata.
-          today=$(TZ=UTC date -d '+8 hours' +%F)
+          # Weekly editions are keyed by ISO week, not by calendar day: a Friday
+          # backstop delayed past midnight Beijing must not send the same issue
+          # again under the next day's marker.
+          read -r today weekday iso_year iso_week < <(TZ=UTC date -d '+8 hours' '+%F %u %G %V')
+          week="${iso_year}-W${iso_week}"
+          if [ "$slot" = 'weekly' ]; then key="$week"; else key="$today"; fi
           marker=".state/${slot}.txt"
           delivered=''
           if [ -f "$marker" ]; then delivered=$(tr -d '[:space:]' < "$marker"); fi
-          echo "Trigger: ${event_name}, source: ${source:-manual}, target: ${target}, slot: ${slot}, date: ${today}, force: ${force:-false}"
+          echo "Trigger: ${event_name}, source: ${source:-manual}, target: ${target}, slot: ${slot}, date: ${today} (weekday ${weekday}, week ${week}), force: ${force:-false}"
           echo "Recorded delivery: ${delivered:-none}"
           run=true
           if [ "$event_name" = 'workflow_dispatch' ] && [ "${source:-manual}" = 'manual' ]; then
             echo "Manual dispatch from the Actions UI; always run."
           elif [ "$force" = 'true' ]; then
-            echo "Force requested; ignoring the delivery marker."
-          elif [ "$delivered" = "$today" ]; then
+            echo "Force requested; ignoring the delivery marker and weekday guard."
+          elif [ "$slot" = 'weekly' ] && [ "$weekday" != '5' ]; then
             run=false
-            echo "::notice::${slot} 已在 ${today} 投递成功，本次跳过；手动触发可强制重发。"
+            echo "::notice::周报仅在北京时间周五投递（当前为星期 ${weekday}），本次跳过，避免跨零点重复发信。"
+          elif [ "$delivered" = "$key" ]; then
+            run=false
+            echo "::notice::${slot} ${key} 已在 ${today} 投递成功，本次跳过；手动触发可强制重发。"
           fi
           {
             echo "run=$run"
             echo "target=$target"
             echo "slot=$slot"
             echo "today=$today"
+            echo "week=$week"
+            echo "key=$key"
           } >> "$GITHUB_OUTPUT"
 
   worker:
@@ -132,6 +140,7 @@ jobs:
       target: ${{ needs.gate.outputs.target }}
       slot: ${{ needs.gate.outputs.slot }}
       today: ${{ needs.gate.outputs.today }}
+      week: ${{ needs.gate.outputs.week }}
       CALIBRE_OVERRIDE_LANG: zh_CN
       relay: ${{ secrets.SMTP }}
       port: ${{ secrets.PORT }}
@@ -176,6 +185,9 @@ jobs:
         if: ${{ success() }}
         uses: actions/checkout@v5
       - name: Generate dated cover
+        # Daily cover uses the Beijing calendar day; the weekly cover uses the
+        # Friday issue date so a delayed backstop cannot label an old issue
+        # with the following day's date.
         if: ${{ success() }}
         run: |
           sudo apt-get install -y fonts-noto-cjk
@@ -258,8 +270,8 @@ jobs:
       - name: Validate daily freshness
         # A morning run can pick up yesterday's newspaper when the RSS mirror
         # has not published today's edition yet. Abort before sending so the
-        # 11:30 and 16:30 backstops can retry with fresh content; because no
-        # marker is written, those slots will not be skipped.
+        # 12:05 and 17:05 retries can try again; no marker is written. Any
+        # People's Daily source in the fallback chain counts as fresh.
         if: ${{ success() && needs.gate.outputs.slot == 'daily' }}
         run: |
           python - <<'PY'
@@ -277,11 +289,23 @@ jobs:
               if len(parts) >= 3:
                   rows[parts[0]] = (parts[1], parts[2])
 
-          count, latest = rows.get('人民日报', ('0', ''))
-          print(f'人民日报: today_count={count}, latest_date={latest}, today={today}')
-          if int(count or 0) == 0:
+          people = {
+              name: value for name, value in rows.items()
+              if name == '人民日报' or name.startswith('人民日报@')
+          }
+          for name, (count, latest) in sorted(people.items()):
+              print(f'{name}: today_count={count}, latest_date={latest}, today={today}')
+          fresh = False
+          for count, _ in people.values():
+              try:
+                  if int(count or 0) > 0:
+                      fresh = True
+                      break
+              except ValueError:
+                  continue
+          if not fresh:
               raise SystemExit(
-                  'No 人民日报 article dated today;稿件尚未更新，跳过本次发送，等待兜底时段重试。')
+                  'No 人民日报 source has articles dated today;稿件尚未更新，跳过本次发送，等待兜底时段重试。')
           PY
       - name: Sending Ebook
         if: ${{ success() }}
@@ -304,8 +328,9 @@ jobs:
           echo "All jobs done"
       - name: Publish EPUB to R2
         # Secondary, idempotent channel. The email marker below stays the only
-        # delivery marker; R2 uses a deterministic per-date key so a retry
-        # overwrites the same object instead of creating a duplicate.
+        # delivery marker; R2 uses a deterministic per-issue key (calendar day
+        # for the daily, ISO week for the weekly) so a retry overwrites the
+        # same object instead of creating a duplicate.
         # Failure must never block the email marker, otherwise the backstop
         # slots would resend the newspaper.
         if: ${{ success() }}
@@ -322,7 +347,7 @@ jobs:
             filename="$(basename "$file")"
             case "$filename" in
               人民日报*) key="daily/${today}.epub" ;;
-              阮一峰*) key="weekly/${today}.epub" ;;
+              阮一峰*) key="weekly/${week}.epub" ;;
               *) continue ;;
             esac
             echo "Publishing to R2: $key"
@@ -331,16 +356,16 @@ jobs:
       - name: Record delivery
         # Written immediately after the send succeeds so the backstop slots can
         # tell "already delivered" from "never ran". A failed send leaves no
-        # marker, which is what makes the 07:30 and 08:30 slots retry it. A
-        # manual `all` run also covers the weekly recipe, so it stamps both
-        # markers and Friday's 09:00 run will not resend it. The commit also
-        # keeps the repository active, so the 60-day schedule disablement
-        # cannot kick in.
+        # marker. The daily marker is a Beijing calendar day, the weekly marker
+        # is an ISO week (2026-W49), so a delayed Friday backstop crossing
+        # midnight cannot masquerade as a new issue. A manual `all` run covers
+        # both recipes and stamps both markers. The commit also keeps the
+        # repository active, so the 60-day schedule disablement cannot kick in.
         if: ${{ success() }}
         run: |
           mkdir -p .state
-          echo "$today" > ".state/${slot}.txt"
-          if [ "$target" = 'all' ]; then echo "$today" > .state/weekly.txt; fi
+          echo "$key" > ".state/${slot}.txt"
+          if [ "$target" = 'all' ]; then echo "$week" > .state/weekly.txt; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .state
@@ -348,7 +373,7 @@ jobs:
             echo "Delivery state already up to date."
             exit 0
           fi
-          git commit -m "chore: record ${slot} delivery for ${today}"
+          git commit -m "chore: record ${slot} delivery for ${key}"
           for attempt in 1 2 3; do
             if git push; then
               echo "Delivery state pushed."

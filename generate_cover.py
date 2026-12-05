@@ -293,6 +293,17 @@ def lunar_text(d: datetime) -> str:
     return f"{gan_zhi_year(d.year)}{zodiac}年{cn_month(lunar.month, lunar.isLeapMonth)}{cn_day(lunar.day)}"
 
 
+def weekly_issue_date(now: datetime) -> datetime:
+    """Return the Friday that labels the weekly issue containing `now`.
+
+    The digest is published on Fridays. A delayed backstop that fires after
+    midnight Beijing must still label the cover with the issue it actually
+    contains, not with the day the workflow happened to run.
+    """
+    issue = now - timedelta(days=(now.weekday() - 4) % 7)
+    return issue.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def generate_people_daily_cover(now: datetime, pal: dict) -> str:
     img, draw = new_canvas(pal)
     date_block(draw, pal, now)
@@ -346,13 +357,18 @@ def check_palettes() -> None:
 def main() -> None:
     check_palettes()
     now = datetime.now(timezone(timedelta(hours=8)))
-    daily_pal, weekly_pal = pick_palettes(now)
+    weekly_issue = weekly_issue_date(now)
+    daily_pal, _ = pick_palettes(now)
+    _, weekly_pal = pick_palettes(weekly_issue)
 
     daily_path = generate_people_daily_cover(now, daily_pal)
     print(f"Cover generated for {now:%Y-%m-%d} ({daily_pal['name']}): {daily_path}")
 
-    weekly_path = generate_ruanyifeng_cover(now, weekly_pal)
-    print(f"Weekly cover generated for {now:%Y-%m-%d} ({weekly_pal['name']}): {weekly_path}")
+    weekly_path = generate_ruanyifeng_cover(weekly_issue, weekly_pal)
+    print(
+        f"Weekly cover generated for {weekly_issue:%Y-%m-%d} "
+        f"(issue date; run {now:%Y-%m-%d}, {weekly_pal['name']}): {weekly_path}"
+    )
 
 
 if __name__ == "__main__":
