@@ -10,7 +10,7 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 ## Shortcut
 
- __[Upload Recipe](../../upload/master)__ | __[Add Built-in Recipe](../../edit/master/recipe_list.txt)__ | __[Update Schedule](../../edit/master/.github/workflows/calibre-news.yml)__ | __[Workflow](../../actions/workflows/calibre-news.yml)__ | __[Environments](../../settings/environments)__ | [Enable/Disable](../../settings/actions) | [Destroy](../../settings#danger-zone)
+ __[Upload Recipe](../../upload/master)__ | __[Update Schedule](../../edit/master/.github/workflows/calibre-news.yml)__ | __[Workflow](../../actions/workflows/calibre-news.yml)__ | __[Environments](../../settings/environments)__ | [Enable/Disable](../../settings/actions) | [Destroy](../../settings#danger-zone)
 
 ## Setup
 
@@ -62,7 +62,7 @@ Cron expressions use UTC; Beijing time = UTC + 8. Schedules live in the Cloudfla
 
 ## Recipe
 
-Custom recipes (`*.recipe`) placed in the repository root are processed automatically. For Calibre built-in recipes, add their titles (found in the `Title` attribute of the recipe file) to __[recipe_list.txt](recipe_list.txt)__, one title per line.
+Custom recipes (`*.recipe`) placed in the repository root are processed automatically. Calibre built-in recipes are not used; add a `.recipe` file to the repository root instead.
 
 人民日报 uses a three-tier fallback (`feed_sources.py`): the `feedx.net` RSS mirror, the `plink.anyfeeder.com` mirror, and finally a local RSS generated from the official `paper.people.com.cn` e-paper index. The recipe records a `人民日报@source` row per candidate in `article_dates.txt`; the workflow accepts the edition if **any** People's Daily source has articles dated today, and uses the first fresh source for the EPUB.
 
@@ -76,7 +76,7 @@ Test recipes locally before uploading them to avoid failed conversions.
 
 Each run uploads only a `books.txt` manifest to Actions artifacts, listing the generated ebook filenames; EPUB binaries are no longer stored. Files are retained for up to 90 days by default.
 
-You can change the retention period in "__[Artifact and log retention](../../settings/actions#retention-header)__" or through the `DAYS` environment secret (see [Setup](#setup)). EPUBs are delivered by email to Kindle only; artifacts no longer contain downloadable books, including files exceeding the attachment size limit.
+You can change the retention period in "__[Artifact and log retention](../../settings/actions#retention-header)__" or through the `DAYS` environment secret (see [Setup](#setup)). EPUBs are delivered by email to Kindle only; there is no R2 or OPDS channel. Artifacts no longer contain downloadable books, including files exceeding the attachment size limit.
 
 ## Notice
 

@@ -148,9 +148,6 @@ jobs:
       to: ${{ secrets.TO }}
       ext: ${{ secrets.FORMAT || 'epub' }}
       size: ${{ secrets.SIZE || 25 }}
-      cf_account: ${{ secrets.CF_ACCOUNT_ID }}
-      cf_token: ${{ secrets.CF_API_TOKEN }}
-      r2_bucket: ${{ secrets.R2_BUCKET || 'kindle-rmrb' }}
     steps:
       - name: Checking Variable
         run: |
@@ -201,20 +198,7 @@ jobs:
             recipe_paths[$key]="$recipe_path"
           }
           echo "Build target: $target"
-          if [ "$target" = 'all' ] && [ -f 'recipe_list.txt' ]; then
-            while read recipe_path || [ -n "$recipe_path" ]; do
-              if [ ! -n "$recipe_path" ]; then continue; fi
-              title="${recipe_path%.recipe}"
-              result="$(ebook-convert --list-recipes | grep "$title" || true)"
-              if [ ! -n "$result" ]; then
-                echo "Recipe \"$recipe_path\" does not exists"; continue
-              fi
-              if [ "${recipe_path##*.}" != 'recipe' ]; then
-                recipe_path="$recipe_path".recipe
-              fi
-              add_recipe
-            done < recipe_list.txt
-          fi
+          # Only custom *.recipe files in the repository root are supported.
           if [ "$target" = 'all' ]; then
             while read -d '' recipe_path; do
               add_recipe
@@ -324,35 +308,6 @@ jobs:
               "$from" "$to" "Deliver \"${title}\""
           done < <(find "$output" -type f -name "*.${ext,,}" -print0)
           echo "All jobs done"
-      - name: Publish EPUB to R2
-        # Secondary, idempotent channel. The email marker below stays the only
-        # delivery marker; R2 uses a deterministic per-issue key (calendar day
-        # for the daily, ISO week for the weekly) so a retry overwrites the
-        # same object instead of creating a duplicate.
-        # Failure must never block the email marker, otherwise the backstop
-        # slots would resend the newspaper.
-        if: ${{ success() }}
-        continue-on-error: true
-        run: |
-          if [ -z "$cf_account" ] || [ -z "$cf_token" ]; then
-            echo "CF_ACCOUNT_ID / CF_API_TOKEN not configured; R2 publish disabled."
-            exit 0
-          fi
-          export CLOUDFLARE_ACCOUNT_ID="$cf_account"
-          export CLOUDFLARE_API_TOKEN="$cf_token"
-          shopt -s nullglob
-          for file in "$output"/*.epub; do
-            filename="$(basename "$file")"
-            case "$filename" in
-              人民日报*) key="daily/${today}.epub" ;;
-              阮一峰*) key="weekly/${week}.epub" ;;
-              *) continue ;;
-            esac
-            echo "Publishing to R2: $key"
-            if ! npx --yes wrangler@latest r2 object put "$r2_bucket/$key" --file "$file" --remote; then
-              echo "::warning::R2 upload failed for $key (credentials, account ID or bucket); email delivery is unaffected."
-            fi
-          done
       - name: Record delivery
         # Written immediately after the send succeeds so later Cloudflare slots
         # can tell "already delivered" from "never ran". A failed send leaves no
