@@ -37,18 +37,22 @@
 
 ## 定时任务
 
-工作流配置了两条 GitHub 定时（cron 使用 UTC）：
+自动调度全部由 Cloudflare Worker 承担，GitHub Actions 只负责执行 workflow（不再配置 `on.schedule`）。实测已部署槽位的触发偏差为 13–60 秒；GitHub 定时曾出现 13 分钟至 8 小时 46 分的延迟，并导致跨零点重复发信，因此已移除。
 
-* 每天 03:30（北京时间 11:30）：人民日报、经济日报、量子位。
-* 每天 09:00（北京时间 17:00）：当天最后时段，仅当尚未投递成功时执行，也覆盖量子位当天多批发布。
+| 用途 | cron (UTC) | 北京时间 |
+|---|---|---|
+| 日报首发 | `35 3 * * *` | 每天 11:35 |
+| 日报重试 | `5 4 * * *` | 每天 12:05 |
+| 日报兜底 | `5 9 * * *` | 每天 17:05 |
+| 周报首发 | `5 1 * * FRI` | 周五 09:05 |
 
-周报的定时在 Cloudflare Worker 面板：周五 01:05 UTC（北京时间 09:05），是周报唯一自动触发通道。原先 GitHub 的三条周报兜底（09:00 / 11:00 / 16:00）已删除：2026-12-05 周五 16:00 的兜底被延迟到周六 00:46，按新日期误判为新一期并重发；保留 Cloudflare 单一通道可以避免这类跨零点事故。
+周报同日兜底 `5 9 * * FRI`（周五 17:05）已在 Cloudflare 面板添加。它与首发共用 ISO 周键去重，周五 guard 仍然有效；若被延迟到周六会自动跳过，不会重演跨零点重发。Worker 的 cron→target 映射已于 12-06 在面板部署完成（版本号已更新），下个周五 17:05 用 Workers Logs 验证；仓库改动不会自动生效，当前状态见 `cloudflare-worker-crons.md`。
 
-GitHub 的定时触发偶发丢失事件（例如 2026-12-02 的 Actions 故障），所以日报设了 11:30 和 17:00 两档，另有 Cloudflare 的 11:35 / 12:05 / 17:05 三档。投递成功后工作流写入投递标记：`.state/daily.txt` 是北京时间日期，`.state/weekly.txt` 是 ISO 周（如 `2026-W49`），后续时段读到相同键就立即退出，不会重复发信。投递失败不会写入标记，后续时段会重新执行一次。周报另有时钟校验：**北京时间不是周五时，自动触发的周报直接跳过**；UI 手动触发和 `force=true` 不受此限制。
+日报三档都带 `target=people_daily`，周报带 `target=ruanyifeng`；外部派发必须带 `source=cloudflare`，才会按自动触发处理并参与去重。投递成功后写入 `.state/daily.txt`（北京时间日期）或 `.state/weekly.txt`（ISO 周）；同时写入 `.state/daily.time` / `.state/weekly.time`（ISO 8601 的北京时间投递时刻），后续时段跳过时 notice 显示为 `已在 2026/12/06 （11:39:50）投递成功`。投递失败不写标记，下一档重试。周报另有时钟校验：**北京时间不是周五时，自动触发的周报直接跳过**；UI 手动触发和 `force=true` 不受限制。
 
-从 Actions 页面手动触发**永远执行**（`target=all` 会发两本），不受标记影响。定时触发与外部派发才参与去重；外部派发必须在 inputs 里带 `source=cloudflare`，才会被按自动触发处理、不会重复发信。运行名称会显示 `Scheduled: master`、`Via Cloudflare: master` 或 `Manual: master`，便于在列表里区分来源——GitHub 的事件列只显示 `schedule` 或 `workflow_dispatch`，无法识别派发方是谁。所有触发方式共用 `concurrency: kindle-rmrb-delivery` 队列，同一时刻只允许一个运行，后到的运行在排队结束后才读取标记，因此多条触发通道并存也不会重复发信。
+从 Actions 页面手动触发**永远执行**（`target=all` 会发两本），不受标记影响。运行名称显示 `Via Cloudflare: master` 或 `Manual: master`。所有触发共用 `concurrency: kindle-rmrb-delivery` 队列，避免并发读写标记。
 
-如需增加一条不依赖 GitHub 调度器的外部触发通道，可让外部定时器调用：
+如需增加外部触发通道，可让外部定时器调用：
 
 ```
 POST https://api.github.com/repos/n65312/kindle-rmrb/actions/workflows/calibre-news.yml/dispatches
@@ -56,15 +60,7 @@ Authorization: Bearer <具备 Actions: write 权限的 token>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-建议与 GitHub 定时错开 5 分钟以上：首发 11:35，另加 12:05 重试（若首发成功并写入标记，重试会被跳过），最后 17:05 兜底。12:05 重试用于应对 RSS 镜像在 11:35 尚未发布当日稿件的情况；具体 cron 见 `cloudflare-worker-crons.md`。
-
-定时配置位于：
-
-```
-/.github/workflows/calibre-news.yml
-```
-
-cron 表达式使用 UTC 时间；例如希望每天北京时间 06:00 投递，应设置为 `0 22 * * *`，换算公式为 `UTC 时间 = 本地时间 − 时区偏移`。也可在 "__[Actions](../../actions)__" 页面手动触发。
+cron 表达式使用 UTC；北京时间 = UTC + 8。定时配置在 Cloudflare Worker 面板，仓库内只有说明文件 `cloudflare-worker-crons.md`。也可在 "__[Actions](../../actions)__" 页面手动触发。
 
 ## Recipe
 

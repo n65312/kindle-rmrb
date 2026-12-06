@@ -1,7 +1,7 @@
 name: Kindle Chinese News Delivery
 # The event list shows the actor, which is identical for a human dispatch and
 # for a dispatch made with the PAT, so encode the source in the run name.
-run-name: "${{ github.event_name == 'schedule' && 'Scheduled' || (github.event.inputs.source == 'cloudflare' && 'Via Cloudflare' || 'Manual') }}: ${{ github.ref_name }}"
+run-name: "${{ github.event.inputs.source == 'cloudflare' && 'Via Cloudflare' || 'Manual' }}: ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
@@ -28,28 +28,18 @@ on:
         options:
           - manual
           - cloudflare
-  schedule:
-    # Daily at 11:30 Beijing time: People's Daily + Economic Daily + QbitAI.
-    # The morning RSS mirror has had time to publish the current edition by now;
-    # Validate daily freshness below still rejects a stale edition if needed.
-    - cron: '30 3 * * *'
-    # Daily at 17:00 Beijing time: last chance for the day and a wider window
-    # for QbitAI's multiple daily posts. GitHub drops scheduled events from time
-    # to time (see the Actions incident on 2026-12-02), so the later slot checks
-    # .state/daily.txt and exits immediately if an earlier slot already delivered.
-    - cron: '0 9 * * *'
-    # Weekly delivery is handled solely by the Cloudflare cron at Friday
-    # 09:05 Beijing time. GitHub weekly crons were removed after a delayed
-    # Friday backstop crossed midnight and resent the same issue on Saturday.
+  # Automatic scheduling is handled only by the Cloudflare Worker, which calls
+  # this workflow with source=cloudflare. GitHub schedule events were removed:
+  # observed delays ranged from 13 minutes to 8h46m, including a Friday
+  # backstop that crossed midnight and resent the same weekly issue.
   # push:
   #   branches: ['master']
 
 permissions:
   contents: write
 
-# Serialises every trigger: the two GitHub schedules, Cloudflare dispatches,
-# manual dispatches and any external scheduler calling the dispatch API. A run
-# that arrives while another
+# Serialises every trigger: Cloudflare dispatches, manual dispatches and any
+# other caller of the dispatch API. A run that arrives while another
 # is in flight waits in the queue, so it re-reads the delivery marker only after
 # the running one has written it. Without this, two triggers starting at nearly
 # the same time would both see "not delivered yet" and send twice.
@@ -58,10 +48,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Decides whether this run still has work to do. Schedules and external
-  # dispatches are deduped against the marker written by the worker, so the two
-  # trigger channels can fire the same morning without sending twice. A run
-  # started from the Actions UI is a deliberate human action and always runs.
+  # Decides whether this run still has work to do. Cloudflare dispatches are
+  # deduped against the marker written by the worker, so several slots in the
+  # same day cannot send twice. A run started from the Actions UI is a
+  # deliberate human action and always runs.
   gate:
     runs-on: ubuntu-latest
     outputs:
@@ -71,29 +61,20 @@ jobs:
       today: ${{ steps.check.outputs.today }}
       week: ${{ steps.check.outputs.week }}
       key: ${{ steps.check.outputs.key }}
+      delivered_at: ${{ steps.check.outputs.delivered_at }}
     steps:
       - name: Retrieving Recipe
         uses: actions/checkout@v5
       - name: Check delivery state
         id: check
         env:
-          event_name: ${{ github.event_name }}
-          schedule_cron: ${{ github.event.schedule }}
           requested_target: ${{ github.event.inputs.target }}
           force: ${{ github.event.inputs.force }}
           source: ${{ github.event.inputs.source }}
         run: |
-          # Only daily crons remain in `on.schedule`; the weekly digest is
-          # dispatched by Cloudflare with an explicit target. Keep the mapping
-          # shape so a future schedule slot only has to be added here.
-          case "$schedule_cron" in
-            *) scheduled_target=people_daily ;;
-          esac
-          if [ "$event_name" = 'workflow_dispatch' ]; then
-            target="$requested_target"
-          else
-            target="$scheduled_target"
-          fi
+          # Every automatic trigger is a Cloudflare dispatch with an explicit
+          # target; UI dispatches use the target selected in the Actions form.
+          target="$requested_target"
           if [ "$target" = 'ruanyifeng' ]; then slot=weekly; else slot=daily; fi
           # China has no DST, so a fixed +8h offset avoids depending on tzdata.
           # Weekly editions are keyed by ISO week, not by calendar day: a Friday
@@ -103,12 +84,27 @@ jobs:
           week="${iso_year}-W${iso_week}"
           if [ "$slot" = 'weekly' ]; then key="$week"; else key="$today"; fi
           marker=".state/${slot}.txt"
+          time_marker=".state/${slot}.time"
           delivered=''
+          delivered_at=''
           if [ -f "$marker" ]; then delivered=$(tr -d '[:space:]' < "$marker"); fi
-          echo "Trigger: ${event_name}, source: ${source:-manual}, target: ${target}, slot: ${slot}, date: ${today} (weekday ${weekday}, week ${week}), force: ${force:-false}"
+          if [ -f "$time_marker" ]; then delivered_at=$(tr -d '[:space:]' < "$time_marker"); fi
+          # Notice format: YYYY/MM/DD （HH:MM:SS）, all Beijing time. The stored
+          # marker stays ISO 8601 so it remains machine-readable.
+          today_display=$(printf '%s' "$today" | awk -F- '{printf "%s/%s/%s", $1, $2, $3}')
+          delivered_display="${today_display} "
+          if [ -n "$delivered_at" ]; then
+            delivered_day=${delivered_at%%T*}
+            delivered_clock=${delivered_at#*T}
+            delivered_clock=${delivered_clock%%+*}
+            delivered_day=$(printf '%s' "$delivered_day" | awk -F- '{printf "%s/%s/%s", $1, $2, $3}')
+            delivered_display="${delivered_day} （${delivered_clock}）"
+          fi
+          echo "Trigger: workflow_dispatch, source: ${source:-manual}, target: ${target}, slot: ${slot}, date: ${today} (weekday ${weekday}, week ${week}), force: ${force:-false}"
           echo "Recorded delivery: ${delivered:-none}"
+          if [ -n "$delivered_at" ]; then echo "Recorded delivery time: ${delivered_at}"; fi
           run=true
-          if [ "$event_name" = 'workflow_dispatch' ] && [ "${source:-manual}" = 'manual' ]; then
+          if [ "${source:-manual}" = 'manual' ]; then
             echo "Manual dispatch from the Actions UI; always run."
           elif [ "$force" = 'true' ]; then
             echo "Force requested; ignoring the delivery marker and weekday guard."
@@ -117,7 +113,7 @@ jobs:
             echo "::notice::周报仅在北京时间周五投递（当前为星期 ${weekday}），本次跳过，避免跨零点重复发信。"
           elif [ "$delivered" = "$key" ]; then
             run=false
-            echo "::notice::${slot} ${key} 已在 ${today} 投递成功，本次跳过；手动触发可强制重发。"
+            echo "::notice::${slot} ${key} 已在 ${delivered_display}投递成功，本次跳过；手动触发可强制重发。"
           fi
           {
             echo "run=$run"
@@ -126,6 +122,7 @@ jobs:
             echo "today=$today"
             echo "week=$week"
             echo "key=$key"
+            echo "delivered_at=$delivered_at"
           } >> "$GITHUB_OUTPUT"
 
   worker:
@@ -357,18 +354,25 @@ jobs:
             fi
           done
       - name: Record delivery
-        # Written immediately after the send succeeds so the backstop slots can
-        # tell "already delivered" from "never ran". A failed send leaves no
+        # Written immediately after the send succeeds so later Cloudflare slots
+        # can tell "already delivered" from "never ran". A failed send leaves no
         # marker. The daily marker is a Beijing calendar day, the weekly marker
         # is an ISO week (2026-W49), so a delayed Friday backstop crossing
         # midnight cannot masquerade as a new issue. A manual `all` run covers
-        # both recipes and stamps both markers. The commit also keeps the
-        # repository active, so the 60-day schedule disablement cannot kick in.
+        # both recipes and stamps both markers. The accompanying .time file
+        # records the Beijing-time instant for the skip notice; older markers
+        # without it simply display no time.
         if: ${{ success() }}
         run: |
           mkdir -p .state
           echo "$key" > ".state/${slot}.txt"
-          if [ "$target" = 'all' ]; then echo "$week" > .state/weekly.txt; fi
+          # Fixed +8h offset: China has no DST, and the gate uses the same rule.
+          sent_at=$(TZ=UTC date -d '+8 hours' '+%Y-%m-%dT%H:%M:%S+08:00')
+          echo "$sent_at" > ".state/${slot}.time"
+          if [ "$target" = 'all' ]; then
+            echo "$week" > .state/weekly.txt
+            echo "$sent_at" > .state/weekly.time
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .state
@@ -438,36 +442,6 @@ jobs:
           calibre-smtp -r "$relay" --port="$port" -e "${encrypt^^}" \
             -u "$from" -p "$secret" -s "【告警】订阅源文章数异常" \
             "$from" "$ALERT_TO" "$body" || echo "Alert delivery itself failed"
-      - name: Keep scheduled workflow alive
-        # GitHub disables scheduled workflows in public repositories after 60
-        # days without a commit on the default branch. Refresh a timestamp file
-        # at day 50, leaving ten daily runs to retry if the push fails.
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event.inputs.target == 'all') }}
-        env:
-          KEEPALIVE_DAYS: 50
-        run: |
-          keepalive=".github/keepalive.txt"
-          now=$(date -u +%s)
-          last=0
-          if [ -f "$keepalive" ]; then
-            last=$(date -u -d "$(cat "$keepalive")" +%s 2>/dev/null || echo 0)
-          fi
-          if [ "$last" -eq 0 ]; then
-            echo "No keepalive timestamp yet; creating one."
-          else
-            days=$(( (now - last) / 86400 ))
-            echo "Days since last keepalive commit: $days (threshold: ${KEEPALIVE_DAYS})"
-            if [ "$days" -lt "$KEEPALIVE_DAYS" ]; then
-              echo "Keepalive not needed yet."
-              exit 0
-            fi
-          fi
-          date -u +"%Y-%m-%dT%H:%M:%SZ" > "$keepalive"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$keepalive"
-          git commit -m "chore: keep scheduled workflow active"
-          git push
       - name: Send failure alert
         # secrets.TO is the Kindle address, which only accepts Amazon-relayed
         # documents, so alerts go back to the sending account instead.

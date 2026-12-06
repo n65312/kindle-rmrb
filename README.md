@@ -35,18 +35,22 @@ Scheduled Calibre news delivery to Kindle via GitHub Actions. Two Chinese recipe
 
 ## Schedule
 
-Two GitHub cron entries are configured in the workflow file (cron uses UTC):
+All automatic scheduling is done by the Cloudflare Worker; GitHub Actions only executes the workflow and no longer declares `on.schedule`. Observed drift for deployed Cloudflare slots is 13–60 seconds, while GitHub schedules were delayed by 13 minutes to 8h46m and once crossed midnight to resend the same weekly issue, so they were removed.
 
-* Daily at 03:30 UTC (11:30 Beijing time): 人民日报, 经济日报 and 量子位.
-* Daily at 09:00 UTC (17:00 Beijing time): last slot for the day, runs only when that day's edition has not been delivered yet.
+| Purpose | cron (UTC) | Beijing time |
+|---|---|---|
+| Daily first attempt | `35 3 * * *` | 11:35 daily |
+| Daily retry | `5 4 * * *` | 12:05 daily |
+| Daily backstop | `5 9 * * *` | 17:05 daily |
+| Weekly first attempt | `5 1 * * FRI` | 09:05 Friday |
 
-The weekly digest has a single automatic trigger: the Cloudflare cron at Friday 01:05 UTC (09:05 Beijing time). The former three GitHub weekly crons (09:00 / 11:00 / 16:00 Beijing) were removed after the Friday 16:00 backstop was delayed past midnight on 2026-12-05 and resent the same issue under the next day's date.
+The same-day weekly backstop `5 9 * * FRI` (17:05 Friday) has been added in the Cloudflare dashboard. It dedupes on the same ISO week and keeps the Friday guard; if delayed to Saturday it skips rather than resending. The Worker's cron→target mapping was deployed in the dashboard on 12-06 (version hash changed); verify it in Workers Logs at the next Friday 17:05 slot. A repository change alone does not deploy it; see `cloudflare-worker-crons.md` for the live status.
 
-GitHub drops scheduled events from time to time (for example during the Actions incident on 2026-12-02), so the daily edition has two GitHub slots plus three Cloudflare slots (11:35 / 12:05 / 17:05 Beijing). After a successful send the workflow commits a delivery marker: a Beijing calendar day in `.state/daily.txt`, an ISO week such as `2026-W49` in `.state/weekly.txt`. Later slots compare against that key and exit immediately, so nothing is delivered twice. A failed send leaves no marker, so the next slot retries. The weekly digest also has a clock guard: **automatic weekly runs are skipped unless it is Friday in Beijing time**. UI dispatches and `force=true` are exempt.
+Daily slots send `target=people_daily`, weekly sends `target=ruanyifeng`; external dispatches must include `source=cloudflare` to be treated as automatic and deduped. After a successful send the workflow commits a delivery marker: a Beijing calendar day in `.state/daily.txt`, an ISO week such as `2026-W49` in `.state/weekly.txt`. It now also writes `.state/daily.time` / `.state/weekly.time` with the Beijing-time instant in ISO 8601; skip notices render it as `已在 2026/12/06 （11:39:50）投递成功`. A failed send leaves no marker, so the next slot retries. The weekly digest also has a clock guard: **automatic weekly runs are skipped unless it is Friday in Beijing time**. UI dispatches and `force=true` are exempt.
 
-A dispatch from the Actions UI **always runs** (`target=all` sends both books) and ignores the marker. Schedules and external dispatches are deduped; an external caller must send `source=cloudflare` in the inputs so it is treated as automatic and cannot double-send. Run names read `Scheduled: master`, `Via Cloudflare: master` or `Manual: master`, which makes the origin visible in the list — the event column shows `schedule` or `workflow_dispatch` but cannot identify which caller sent a dispatch. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so only one run executes at a time and a queued run reads the marker only after the running one has written it.
+A dispatch from the Actions UI **always runs** (`target=all` sends both books) and ignores the marker. Run names read `Via Cloudflare: master` or `Manual: master`. Every trigger shares the `concurrency: kindle-rmrb-delivery` queue, so a queued run reads the marker only after the running one has written it.
 
-To add an external trigger that does not depend on GitHub's scheduler:
+To add another external trigger:
 
 ```
 POST https://api.github.com/repos/n65312/kindle-rmrb/actions/workflows/calibre-news.yml/dispatches
@@ -54,17 +58,7 @@ Authorization: Bearer <token with Actions: write>
 { "ref": "master", "inputs": { "target": "people_daily", "force": "false", "source": "cloudflare" } }
 ```
 
-Offset it from the GitHub schedule by at least five minutes: 11:35 for the first attempt, 12:05 for a retry (skipped automatically if the first attempt already wrote the marker), and 17:05 as the last backstop. The 12:05 retry covers the case where the RSS mirror has not published the current edition by 11:35. See `cloudflare-worker-crons.md` for the exact crons.
-
-You can change them here:
-
-```
-/.github/workflows/calibre-news.yml
-```
-
-Please refer to the "__[schedule](https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#schedule)__" documentation to specify an appropriate time. The cron expression uses UTC; for example, to deliver at 06:00 Beijing time (UTC+8) every day, use `0 22 * * *`, calculated as `UTC Time = Local Time − Offset`.
-
-You can also trigger the delivery manually on the "__[Actions](../../actions)__" page.
+Cron expressions use UTC; Beijing time = UTC + 8. Schedules live in the Cloudflare Worker dashboard; the repository only contains the note `cloudflare-worker-crons.md`. You can also trigger the delivery manually on the "__[Actions](../../actions)__" page.
 
 ## Recipe
 
