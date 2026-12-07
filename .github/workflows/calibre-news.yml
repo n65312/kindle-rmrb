@@ -91,13 +91,13 @@ jobs:
           if [ -f "$time_marker" ]; then delivered_at=$(tr -d '[:space:]' < "$time_marker"); fi
           # Notice format: YYYY/MM/DD （HH:MM:SS）, all Beijing time. The stored
           # marker stays ISO 8601 so it remains machine-readable.
-          today_display=$(printf '%s' "$today" | awk -F- '{printf "%s/%s/%s", $1, $2, $3}')
+          today_display=$(printf '%s' "$today" | awk -F- '{printf "%d 年 %d 月 %d 日", $1, $2, $3}')
           delivered_display="${today_display} "
           if [ -n "$delivered_at" ]; then
             delivered_day=${delivered_at%%T*}
             delivered_clock=${delivered_at#*T}
             delivered_clock=${delivered_clock%%+*}
-            delivered_day=$(printf '%s' "$delivered_day" | awk -F- '{printf "%s/%s/%s", $1, $2, $3}')
+            delivered_day=$(printf '%s' "$delivered_day" | awk -F- '{printf "%d 年 %d 月 %d 日", $1, $2, $3}')
             delivered_display="${delivered_day} （${delivered_clock}）"
           fi
           echo "Trigger: workflow_dispatch, source: ${source:-manual}, target: ${target}, slot: ${slot}, date: ${today} (weekday ${weekday}, week ${week}), force: ${force:-false}"

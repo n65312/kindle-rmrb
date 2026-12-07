@@ -45,7 +45,7 @@
 
 周报同日兜底 `5 9 * * FRI`（周五 17:05）已在 Cloudflare 面板添加。它与首发共用 ISO 周键去重，周五 guard 仍然有效；若被延迟到周六会自动跳过，不会重演跨零点重发。Worker 的 cron→target 映射已于 12-06 在面板部署完成（版本号已更新），下个周五 17:05 用 Workers Logs 验证；仓库改动不会自动生效，当前状态见 `cloudflare-worker-crons.md`。
 
-日报三档都带 `target=people_daily`，周报带 `target=ruanyifeng`；外部派发必须带 `source=cloudflare`，才会按自动触发处理并参与去重。投递成功后写入 `.state/daily.txt`（北京时间日期）或 `.state/weekly.txt`（ISO 周）；同时写入 `.state/daily.time` / `.state/weekly.time`（ISO 8601 的北京时间投递时刻），后续时段跳过时 notice 显示为 `已在 2026/12/06 （11:39:50）投递成功`。投递失败不写标记，下一档重试。周报另有时钟校验：**北京时间不是周五时，自动触发的周报直接跳过**；UI 手动触发和 `force=true` 不受限制。
+日报三档都带 `target=people_daily`，周报带 `target=ruanyifeng`；外部派发必须带 `source=cloudflare`，才会按自动触发处理并参与去重。投递成功后写入 `.state/daily.txt`（北京时间日期）或 `.state/weekly.txt`（ISO 周）；同时写入 `.state/daily.time` / `.state/weekly.time`（ISO 8601 的北京时间投递时刻），后续时段跳过时 notice 显示为 `已在 2026 年 12 月 6 日 （11:39:50）投递成功`。若 `.time` 文件不存在（旧投递记录或手动删除），notice 只显示日期：`已在 2026 年 12 月 6 日 投递成功`。投递失败不写标记，下一档重试。周报另有时钟校验：**北京时间不是周五时，自动触发的周报直接跳过**；UI 手动触发和 `force=true` 不受限制。
 
 从 Actions 页面手动触发**永远执行**（`target=all` 会发两本），不受标记影响。运行名称显示 `Via Cloudflare: master` 或 `Manual: master`。所有触发共用 `concurrency: kindle-rmrb-delivery` 队列，避免并发读写标记。
 
